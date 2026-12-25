@@ -4,6 +4,10 @@
 
 A streamlined, multi-output sampler designed around working quickly with audio samples and MIDI inside REAPER. Load individual hits, slice loops non-destructively, build layered instruments and route samples to separate mixer channels.
 
+> **This is a fork of [djsubject/MultiSamplomatic_V5](https://github.com/djsubject/MultiSamplomatic_V5).** It adds length-preserving pitch modes in REAPER, lower CPU use for live playing, the sustain pedal and a new window; see the [release notes](CHANGELOG.md).
+>
+> Projects and kits open in both versions, because the fork keeps the identity of the original plug-in. For the same reason, only one of them can be installed at a time. The fork has no ready-made builds yet, so it has to be [built from source](docs/BUILD.md); the releases and the PDF manual of the original project do not include these changes. It is tested only on Windows with REAPER.
+
 ![MultiSamplomatic V5: the Map page](docs/screenshots/map.png)
 
 ## Features
