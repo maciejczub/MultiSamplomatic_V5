@@ -39,7 +39,7 @@ A streamlined, multi-output sampler designed around working quickly with audio s
 | --- | --- |
 | Windows x64 with REAPER | Main tested platform; all 44 final alpha checks, real-world beta testing and all 12 final release smoke tests passed (user-reported). |
 | macOS (Intel / Apple Silicon) | CMake build guidance provided; build and host behaviour not yet verified. |
-| Linux (native VST3) | CMake build guidance provided; build and host behaviour not yet verified. |
+| Linux x64 (native VST3) | Community build contributed by axel_ef. Built on LMDE 7 / Debian 13 without source modifications. Tested by the contributor in REAPER 7.86+dev1221 and Ardour 9.10.45. |
 
 The REAPER Lua bridge currently uses Windows AppData paths and is not supported on macOS or Linux in this release. Ordinary file-based sampling does not need the bridge.
 
