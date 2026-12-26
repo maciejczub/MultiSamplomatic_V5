@@ -230,6 +230,7 @@ private:
         int midiChannel = 1;
         int triggeredNote = -1;
         bool keyReleased = false;
+        bool leftLoop = false; // plays on to the end of the sample after its release
         bool heldByPedal = false; // key is up, but the sustain pedal is down
         bool keyboardVoice = false;
         bool auditionVoice = false;
@@ -374,6 +375,7 @@ private:
     void updatePitchShifters();
     void applyVoiceBend(Voice& voice, double bendRatio);
     static double followLoop(const PlaybackRegion& region, double& position);
+    bool crossfadesNow(Voice&, const PlaybackRegion&);
     static void readBetweenFrames(const SampleData& sample, const PlaybackRegion& region, double position, bool inLoop, float& left, float& right);
     static void readFrame(const SampleData& sample, const PlaybackRegion& region, double position, double phase, float& left, float& right);
     int readVoice(Voice& voice, const SampleData& sample, const PlaybackRegion& region, int count, VoiceFrames& frames);

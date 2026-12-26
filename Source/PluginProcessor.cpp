@@ -1170,6 +1170,15 @@ double MultiSamplomaticAudioProcessor::followLoop(const PlaybackRegion& region, 
     }
     return phase;
 }
+// A released voice leaves its loop only outside the crossfade, where the sample continues without a jump.
+bool MultiSamplomaticAudioProcessor::crossfadesNow(Voice& voice, const PlaybackRegion& region)
+{
+    if (!region.crossfading) return false;
+    double& position = !voice.keepsLength ? voice.position
+        : voice.shifterState == Voice::ShifterState::running ? (*pitchShifters)[(size_t)voice.shifter].readPosition : voice.directPosition;
+    return followLoop(region, position) > region.loopLast - region.loopFirst - region.fade;
+}
+
 
 // The value of the sample between its frames. A place exactly on a frame returns that frame unchanged.
 void MultiSamplomaticAudioProcessor::readBetweenFrames(const SampleData& sample, const PlaybackRegion& region, double position, bool inLoop, float& left, float& right)
@@ -1591,7 +1600,7 @@ MultiSamplomaticAudioProcessor::PlaybackRegion MultiSamplomaticAudioProcessor::p
     const float trimEnd = juce::jlimit(trimStart + 0.0001f, 1.0f, slot.end.load());
     region.first = juce::jlimit(0, total - 1, (int)(total * trimStart));
     region.last = juce::jlimit(region.first + 1, total, (int)(total * trimEnd));
-    region.looping = slot.loop.load() && !slot.oneShot.load() && !(slot.sustainLoop.load() && voice.stage == 4);
+    region.looping = slot.loop.load() && !slot.oneShot.load() && !(slot.sustainLoop.load() && voice.leftLoop);
     region.reverse = slot.reverse.load();
     region.loopFirst = juce::jlimit(region.first, region.last - 1, (int)(total * slot.loopStart.load()));
     region.loopLast = juce::jlimit(region.loopFirst + 1, region.last, (int)(total * slot.loopEnd.load()));
@@ -1702,7 +1711,12 @@ void MultiSamplomaticAudioProcessor::renderChunk(juce::AudioBuffer<float>& buffe
         if (sample == nullptr || sample->audio.getNumSamples() == 0) { voice.active = false; continue; }
         if (voice.keyReleased && voice.stage != 4 && slot.loop.load()) releaseVoice(voice);
 
-        const auto region = playbackRegion(voice, slot, *sample);
+        auto region = playbackRegion(voice, slot, *sample);
+        if (region.looping && voice.stage == 4 && slot.sustainLoop.load() && !crossfadesNow(voice, region))
+        {
+            voice.leftLoop = true;
+            region = playbackRegion(voice, slot, *sample);
+        }
         if (voice.keepsLength && voice.shifterState != Voice::ShifterState::running && !region.looping
             && !isNonRealtime() && std::abs(voice.pitchRatio - 1.0) >= 1.0e-6)
         {
