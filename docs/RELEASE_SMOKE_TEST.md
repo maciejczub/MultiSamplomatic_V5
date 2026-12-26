@@ -7,7 +7,7 @@ Final package smoke test pending. Use project copies and retain Alpha 8 as fallb
 - [ ] Test trim, reverse, ADSR, velocity, loop/crossfade and audition.
 - [ ] Test overlapping zones, velocity layers, Alt+Drag and undo/redo.
 - [ ] Test CC7/10, filter CC and host automation.
-- [ ] Test the sustain pedal (CC64) with loops, repeated notes and transport stop; verify no hanging notes.
+- [ ] Test the sustain pedal (CC64) with loops, repeated notes and transport stop; verify no hanging notes. Hold a looped note, bypass the plug-in, release the key and end the bypass: verify silence.
 - [ ] Test multiple instances and separate outputs.
 - [ ] Save/reopen project and reference-only kit; load legacy kit.
 - [ ] Move a sample, reopen project, confirm missing settings and reference retained; recover manually.

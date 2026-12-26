@@ -562,19 +562,26 @@ void MultiSamplomaticAudioProcessor::prepareToPlay(double sampleRate, int)
     currentSampleRate = sampleRate;
     smoothedMasterGain = masterVolume.load() * masterVolume.load();
     smoothedMasterPan = masterPan.load();
-    for (auto& v : voices) v = {};
-    for (auto& key : heldMidiKeys) key.store(0);
-    heldKeyboardNote.store(-1);
-    lastKeyboardRequest = 0;
-    keyboardRequest.store(0);
-    sustainPedals = 0;
-    voiceCount.store(0);
-    for (auto& p : playPositions) p.store(0);
-    sustainPedalDown.store(false);
-    stopRequested.store(false);
-    pendingAuditionSlot.store(-1);
-    heldAuditionSlot.store(-1);
+    endAllVoices();
     updatePitchShifters();
+}
+
+// REAPER calls this when the plug-in is bypassed, and then sends nothing until that ends: the releases of keys and
+// pedals are lost. It also calls this at the start of playback, where notes that are played live must go on.
+// The difference is the pause that follows.
+void MultiSamplomaticAudioProcessor::reset()
+{
+    resetTime.store(juce::Time::getMillisecondCounterHiRes());
+}
+
+void MultiSamplomaticAudioProcessor::endAllVoices()
+{
+    for (auto& v : voices) v = {};
+    forgetHeldNotes();
+    for (auto& wheel : pitchWheelValues) wheel.store(8192);
+    pitchWheel.store(8192);
+    stopRequested.store(false);
+    publishVoices();
 }
 
 bool MultiSamplomaticAudioProcessor::isBusesLayoutSupported(const BusesLayout& layouts) const
@@ -1504,6 +1511,19 @@ void MultiSamplomaticAudioProcessor::forgetHeldNotes()
     pendingAuditionSlot.store(-1); heldAuditionSlot.store(-1);
 }
 
+void MultiSamplomaticAudioProcessor::setPitchWheel(int midiChannel, int value)
+{
+    pitchWheelValues[(size_t)(midiChannel - 1)].store(value);
+    pitchWheel.store(value, std::memory_order_relaxed);
+    for (auto& v : voices)
+        if (v.active && v.midiChannel == midiChannel && v.slot >= 0)
+        {
+            const double slotBendRange = (double)juce::jlimit(0.0f, 24.0f, slots[(size_t)v.slot].bendRange.load());
+            const double bend = ((double)value - 8192.0) / 8192.0 * slotBendRange;
+            applyVoiceBend(v, std::pow(2.0, bend / 12.0));
+        }
+}
+
 void MultiSamplomaticAudioProcessor::handleMidiEvent(const juce::MidiMessageMetadata& event, bool& cancelAudition)
 {
     if (event.numBytes < 1 || event.numBytes > 3) return; // copying a SysEx message would allocate
@@ -1517,19 +1537,7 @@ void MultiSamplomaticAudioProcessor::handleMidiEvent(const juce::MidiMessageMeta
         triggerMappedNote(note, midiVelocity, channel, false);
     }
     else if (message.isPitchWheel())
-    {
-        const int channel = message.getChannel();
-        const int wheel = message.getPitchWheelValue();
-        if (channel >= 1 && channel <= 16) pitchWheelValues[(size_t)(channel - 1)].store(wheel);
-        pitchWheel.store(wheel, std::memory_order_relaxed);
-        for (auto& v : voices)
-            if (v.active && v.midiChannel == channel && v.slot >= 0)
-            {
-                const double slotBendRange = (double)juce::jlimit(0.0f, 24.0f, slots[(size_t)v.slot].bendRange.load());
-                const double bend = ((double)wheel - 8192.0) / 8192.0 * slotBendRange;
-                applyVoiceBend(v, std::pow(2.0, bend / 12.0));
-            }
-    }
+        setPitchWheel(message.getChannel(), message.getPitchWheelValue());
     else if (message.isNoteOff())
     {
         heldMidiKeys[(size_t)message.getNoteNumber()].fetch_and(~(1u << (message.getChannel() - 1)));
@@ -1542,7 +1550,10 @@ void MultiSamplomaticAudioProcessor::handleMidiEvent(const juce::MidiMessageMeta
         for (auto& v : voices) if (v.active) { v.stage = 4; v.releaseStep = v.envelope / (0.01f * (float)currentSampleRate); }
     }
     else if (message.isResetAllControllers())
+    {
         setSustainPedal(message.getChannel(), false);
+        setPitchWheel(message.getChannel(), 8192);
+    }
     else if (message.isController() && message.getControllerNumber() < 120)
     {
         const int cc = message.getControllerNumber();
@@ -1833,11 +1844,12 @@ void MultiSamplomaticAudioProcessor::processBlock(juce::AudioBuffer<float>& buff
 {
     juce::ScopedNoDenormals noDenormals;
     buffer.clear();
+    if (const double time = resetTime.exchange(0.0); time > 0.0
+        && (isNonRealtime() || juce::Time::getMillisecondCounterHiRes() - time > longestRestart)) endAllVoices();
     const auto audible = audibleSlots();
     for (auto& v : voices)
         if (v.active && !v.auditionVoice && v.slot >= 0 && !audible[(size_t)v.slot] && v.terminationRemaining == 0)
             v.terminationRemaining = v.terminationTotal = juce::jmax(2, (int)std::ceil(0.003 * currentSampleRate));
-    for (auto& active : activeSlotVoices) active.store(false, std::memory_order_relaxed);
 
     if (stopRequested.exchange(false))
     {
@@ -1920,7 +1932,18 @@ void MultiSamplomaticAudioProcessor::processBlock(juce::AudioBuffer<float>& buff
     // Never drop events placed at or after the end: a lost note-off would leave a note hanging.
     for (; event != eventEnd; ++event)
         handleMidiEvent(*event, cancelAudition);
+    publishVoices();
+}
 
+void MultiSamplomaticAudioProcessor::processBlockBypassed(juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
+{
+    buffer.clear();
+    endAllVoices(); // the releases of its notes are not followed here
+}
+
+void MultiSamplomaticAudioProcessor::publishVoices()
+{
+    for (auto& active : activeSlotVoices) active.store(false, std::memory_order_relaxed);
     int count = 0;
     for (size_t i = 0; i < voices.size(); ++i)
     {

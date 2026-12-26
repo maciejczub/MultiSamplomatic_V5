@@ -87,8 +87,10 @@ public:
 
     void prepareToPlay(double sampleRate, int samplesPerBlock) override;
     void releaseResources() override {}
+    void reset() override;
     bool isBusesLayoutSupported(const BusesLayout& layouts) const override;
     void processBlock(juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
+    void processBlockBypassed(juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
 
     juce::AudioProcessorEditor* createEditor() override;
     bool hasEditor() const override { return true; }
@@ -388,6 +390,8 @@ private:
     double currentSampleRate = 44100.0;
     int ageCounter = 0;
     std::atomic<bool> stopRequested { false };
+    std::atomic<double> resetTime { 0.0 }; // of a reset that no block has followed yet
+    static constexpr double longestRestart = 200.0; // ms, it takes up to about 25
     std::atomic<int> pendingAuditionSlot { -1 };
     std::atomic<int> heldAuditionSlot { -1 };
     std::array<std::atomic<int>, 16> pitchWheelValues; // 0..16383, centre 8192
@@ -408,6 +412,9 @@ private:
     void releaseVoice(Voice& voice);
     void setSustainPedal(int midiChannel, bool down);
     void forgetHeldNotes(); // keys, pedals, the on-screen keyboard and previews
+    void endAllVoices(); // at once, for when nothing is heard
+    void publishVoices();
+    void setPitchWheel(int midiChannel, int value);
     unsigned int sustainPedals = 0; // one bit per MIDI channel, audio thread only
     int lastKeyboardRequest = 0;
     void chokeVoices(unsigned int groups);
