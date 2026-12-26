@@ -14,7 +14,7 @@ namespace
         { 0.001, 5, 0.005, Scale::power }, { 0.001, 5, 0.08, Scale::power }, { 0, 1, 0.85 }, { 0.001, 10, 0.12, Scale::power },
         { 20, 20000, 12000, Scale::logarithmic }, { 0.1, 10, 0.707, Scale::logarithmic }, { 0, 100, 0 },
         { 0, 1, 0 }, { 0, 1, 1 }, { 0, 1, 0 }, { 0, 1, 1 },
-        { 0, 24, 24 }, { 1, 64, 64, Scale::linear, true }, { 1, Processor::numOutputs, 1, Scale::linear, true },
+        { 0, 24, 1 }, { 1, 64, 64, Scale::linear, true }, { 1, Processor::numOutputs, 1, Scale::linear, true },
         { 0, 16, 0, Scale::linear, true }, { 0, 16, 0, Scale::linear, true },
         { 0, 127, 0, Scale::linear, true }, { 0, 127, 127, Scale::linear, true }, { 0, 127, 60, Scale::linear, true },
         { 1, 127, 1, Scale::linear, true }, { 1, 127, 127, Scale::linear, true }

@@ -14,6 +14,8 @@
 - The open editor uses far less CPU: it is repainted only when something changes.
 - MIDI events placed outside the audio block by a host are no longer lost, which could leave notes hanging. Switching a slot from One Shot to a loop no longer leaves released notes sounding.
 - Replacing the sample of a sounding slot stops its notes.
+- The Live page shows the pitch wheel as a bar, with its effect on the sound played last in semitones.
+- New sounds start with a pitch bend range of 1 semitone instead of 24. Saved projects and kits keep their ranges.
 - Sustain pedal (CC64): released notes are held until the pedal is up. If CC64 is assigned to a filter, it keeps controlling the filter instead.
 
 ## V5.1.0

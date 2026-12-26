@@ -1319,6 +1319,7 @@ void MultiSamplomaticAudioProcessor::handleMidiEvent(const juce::MidiMessageMeta
         const int channel = message.getChannel();
         const int wheel = message.getPitchWheelValue();
         if (channel >= 1 && channel <= 16) pitchWheelValues[(size_t)(channel - 1)].store(wheel);
+        pitchWheel.store(wheel, std::memory_order_relaxed);
         for (auto& v : voices)
             if (v.active && v.midiChannel == channel && v.slot >= 0)
             {

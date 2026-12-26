@@ -15,14 +15,19 @@ public:
     void paint(juce::Graphics&) override;
     void resized() override;
 private:
-    enum Item { kit, voices, pedal, played, count };
+    enum Item { kit, voices, pedal, pitch, played, count };
     struct Text { juce::String value, caption; juce::Colour colour; bool operator==(const Text&) const = default; };
     float largeSize() const;
+    void paintBend(juce::Graphics&, juce::Rectangle<int> top, juce::Rectangle<int> caption);
+    bool isNarrow() const { return getWidth() < 900; }
+    const char* pedalText() const { return isNarrow() ? "pedal" : "sustain pedal"; }
+    int bendBarWidth() const { return isNarrow() ? 92 : 128; }
     Processor& processor;
     std::array<Text, count> texts;
     std::array<juce::Rectangle<int>, count> areas;
     std::array<unsigned int, (size_t)Processor::numSlots> triggers {};
     int lastPlayed = -1;
+    int bend = 0; // pixels of the bar, from its middle
     FlatButton stop { "Stop all notes", FlatButton::Style::solid };
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(LiveBar)
 };

@@ -55,7 +55,7 @@ public:
         std::atomic<float> gain { 1.0f };
         std::atomic<float> pan { 0.0f };
         std::atomic<float> pitch { 0.0f }; // semitones
-        std::atomic<float> bendRange { 24.0f }; // per-slot MIDI pitch bend range, semitones in either direction
+        std::atomic<float> bendRange { 1.0f }; // per-slot MIDI pitch bend range, semitones in either direction
         std::atomic<int> output { 0 };
         std::atomic<int> midiNote { 60 }; // root key (legacy single-note mapping)
         std::atomic<int> lowKey { 60 };
@@ -171,6 +171,7 @@ public:
     std::array<std::atomic<bool>, numSlots> activeSlotVoices {};
     std::atomic<int> voiceCount { 0 };            // playing now, fading ones included
     std::atomic<bool> sustainPedalDown { false }; // on any MIDI channel
+    std::atomic<int> pitchWheel { 8192 };         // the one moved last, 0..16383, centre 8192
     // Where a voice was in its file at the end of the last block, 0..1.
     static constexpr int maxVoices = 64;
     struct PlayPosition { int slot = -1; float place = 0.0f; bool released = false; };
@@ -293,7 +294,7 @@ private:
         int lowVelocity = 1, highVelocity = 127;
         float volumeVelocitySensitivity = 1.0f;
         bool invertVolumeVelocity = false;
-        float gain = 1.0f, pan = 0.0f, pitch = 0.0f, bendRange = 24.0f;
+        float gain = 1.0f, pan = 0.0f, pitch = 0.0f, bendRange = 1.0f;
         int output = 0, midiNote = 60, lowKey = 60, highKey = 60, filterType = 0, polyphony = 64;
         float start = 0.0f, end = 1.0f, attack = 0.005f, decay = 0.080f, sustain = 0.85f, release = 0.120f;
         float filterCutoff = 12000.0f, filterResonance = 0.707f;
