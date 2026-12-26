@@ -16,6 +16,7 @@
 - Bypassing the plug-in ends its notes. A key or pedal released during bypass no longer leaves a note hanging.
 - Releasing a **Loop, then tail** sound during the crossfade of its loop no longer clicks.
 - A note that exceeds the 64 notes of an instance fades out the oldest one instead of cutting it off.
+- Fast movements of a filter's cutoff, for example by its envelope, no longer cause loud bursts. Its response is unchanged.
 - Reset All Controllers also centers the pitch wheel.
 - Slots that use the same file share its audio in memory, and kits like that load faster.
 - The open editor uses far less CPU: it is repainted only when something changes.

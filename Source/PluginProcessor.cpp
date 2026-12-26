@@ -1048,7 +1048,6 @@ void MultiSamplomaticAudioProcessor::startVoice(int slotIndex, float velocity, i
     applyVoiceBend(*chosen, std::pow(2.0, initialBend / 12.0));
     chosen->filterTick = 0;
     chosen->cachedCutoff = -1.0f; chosen->cachedResonance = -1.0f;
-    chosen->z1L = chosen->z2L = chosen->z1R = chosen->z2R = 0.0f;
     chosen->age = ++ageCounter;
     chosen->velocity = juce::jlimit(0.0f, 1.0f, velocity);
     chosen->envelope = 0.0f;
@@ -1170,6 +1169,7 @@ double MultiSamplomaticAudioProcessor::followLoop(const PlaybackRegion& region, 
     }
     return phase;
 }
+
 // A released voice leaves its loop only outside the crossfade, where the sample continues without a jump.
 bool MultiSamplomaticAudioProcessor::crossfadesNow(Voice& voice, const PlaybackRegion& region)
 {
@@ -1178,7 +1178,6 @@ bool MultiSamplomaticAudioProcessor::crossfadesNow(Voice& voice, const PlaybackR
         : voice.shifterState == Voice::ShifterState::running ? (*pitchShifters)[(size_t)voice.shifter].readPosition : voice.directPosition;
     return followLoop(region, position) > region.loopLast - region.loopFirst - region.fade;
 }
-
 
 // The value of the sample between its frames. A place exactly on a frame returns that frame unchanged.
 void MultiSamplomaticAudioProcessor::readBetweenFrames(const SampleData& sample, const PlaybackRegion& region, double position, bool inLoop, float& left, float& right)
@@ -1650,36 +1649,17 @@ void MultiSamplomaticAudioProcessor::updateVoiceFilter(Voice& voice, int filterT
     voice.cachedCutoff = cutoff;
     if (voice.appliedCutoff != applied || voice.cachedResonance != resonance || voice.cachedFilterType != filterType)
     {
-        const double w = juce::MathConstants<double>::twoPi * applied / currentSampleRate;
-        const double cs = std::cos(w), sn = std::sin(w);
-        const double alpha = sn / (2.0 * resonance);
-        const double a0 = 1.0 + alpha;
-        if (filterType == 1) // RBJ high-pass
-        {
-            voice.b0 = (float)((1.0 + cs) * 0.5 / a0);
-            voice.b1 = (float)(-(1.0 + cs) / a0);
-            voice.b2 = voice.b0;
-        }
-        else if (filterType == 2) // RBJ band-pass, constant 0 dB peak gain
-        {
-            voice.b0 = (float)(alpha / a0);
-            voice.b1 = 0.0f;
-            voice.b2 = -voice.b0;
-        }
-        else if (filterType == 3) // RBJ notch
-        {
-            voice.b0 = (float)(1.0 / a0);
-            voice.b1 = (float)(-2.0 * cs / a0);
-            voice.b2 = voice.b0;
-        }
-        else // RBJ low-pass
-        {
-            voice.b0 = (float)((1.0 - cs) * 0.5 / a0);
-            voice.b1 = (float)((1.0 - cs) / a0);
-            voice.b2 = voice.b0;
-        }
-        voice.a1 = (float)(-2.0 * cs / a0);
-        voice.a2 = (float)((1.0 - alpha) / a0);
+        // A state variable filter, with the response of the usual RBJ biquads. Its state is the signal itself,
+        // so that fast movements of the cutoff do not cause bursts.
+        const double g = std::tan(juce::MathConstants<double>::pi * applied / currentSampleRate), k = 1.0 / resonance;
+        voice.a1 = (float)(1.0 / (1.0 + g * (g + k)));
+        voice.a2 = (float)(g / (1.0 + g * (g + k)));
+        voice.a3 = (float)(g * g / (1.0 + g * (g + k)));
+        const auto mix = [&](double input, double band, double low) { voice.mixInput = (float)input; voice.mixBand = (float)band; voice.mixLow = (float)low; };
+        if (filterType == 1) mix(1.0, -k, -1.0);     // high-pass
+        else if (filterType == 2) mix(0.0, k, 0.0);  // band-pass, constant 0 dB peak gain
+        else if (filterType == 3) mix(1.0, -k, 0.0); // notch
+        else mix(0.0, 0.0, 1.0);                     // low-pass
         voice.appliedCutoff = applied; voice.cachedResonance = resonance; voice.cachedFilterType = filterType;
     }
 }
@@ -1802,13 +1782,16 @@ void MultiSamplomaticAudioProcessor::renderChunk(juce::AudioBuffer<float>& buffe
             if (filterOn)
             {
                 updateVoiceFilter(voice, filterType, targetCutoff, targetQ, envelopeOctaves);
-                const float filteredL = voice.b0 * l + voice.z1L;
-                voice.z1L = voice.b1 * l - voice.a1 * filteredL + voice.z2L;
-                voice.z2L = voice.b2 * l - voice.a2 * filteredL;
-                const float filteredR = voice.b0 * r + voice.z1R;
-                voice.z1R = voice.b1 * r - voice.a1 * filteredR + voice.z2R;
-                voice.z2R = voice.b2 * r - voice.a2 * filteredR;
-                l = filteredL; r = filteredR;
+                const auto filter = [&voice](float input, float& band, float& low)
+                {
+                    const float v3 = input - low;
+                    const float v1 = voice.a1 * band + voice.a2 * v3, v2 = low + voice.a2 * band + voice.a3 * v3;
+                    band = 2.0f * v1 - band;
+                    low = 2.0f * v2 - low;
+                    return voice.mixInput * input + voice.mixBand * v1 + voice.mixLow * v2;
+                };
+                l = filter(l, voice.bandL, voice.lowL);
+                r = filter(r, voice.bandR, voice.lowR);
             }
             // Apply safety fades after the filter, so its residual state is faded too.
             float safetyGain = 1.0f;
@@ -1830,7 +1813,7 @@ void MultiSamplomaticAudioProcessor::renderChunk(juce::AudioBuffer<float>& buffe
         }
         if (available < numFrames) voice.active = false;
         // An invalid value would otherwise stay in this voice and in the host's mixer.
-        if (!std::isfinite(voice.smoothedGain + voice.smoothedPan + voice.envelope + voice.z1L + voice.z2L + voice.z1R + voice.z2R))
+        if (!std::isfinite(voice.smoothedGain + voice.smoothedPan + voice.envelope + voice.bandL + voice.lowL + voice.bandR + voice.lowR))
         {
             voice.active = false;
             for (int i = 0; i < numFrames; ++i)

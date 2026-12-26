@@ -240,8 +240,8 @@ private:
         float appliedCutoff = -1.0f; // the cached one moved by the filter's envelope
         float filterEnvelope = 0.0f, filterReleaseStep = -1.0f; // the step is negative before the release
         bool filterAttackDone = false;
-        float b0 = 1.0f, b1 = 0.0f, b2 = 0.0f, a1 = 0.0f, a2 = 0.0f;
-        float z1L = 0.0f, z2L = 0.0f, z1R = 0.0f, z2R = 0.0f;
+        float a1 = 0.0f, a2 = 0.0f, a3 = 0.0f, mixInput = 0.0f, mixBand = 0.0f, mixLow = 0.0f;
+        float bandL = 0.0f, lowL = 0.0f, bandR = 0.0f, lowR = 0.0f;
         int age = 0;
         float smoothedGain = 1.0f, smoothedPan = 0.0f;
         float velocity = 1.0f;
