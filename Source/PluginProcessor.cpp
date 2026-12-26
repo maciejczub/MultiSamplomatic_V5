@@ -973,8 +973,8 @@ void MultiSamplomaticAudioProcessor::startVoice(int slotIndex, float velocity, i
     if (sample == nullptr || sample->audio.getNumSamples() == 0) return;
 
     const auto& slot = slots[(size_t)slotIndex];
-    const int voiceLimit = juce::jlimit(1, (int)voices.size(), slot.polyphony.load());
-    int activeForSlot = 0;
+    const int voiceLimit = juce::jlimit(1, maxNotes, slot.polyphony.load());
+    int active = 0, activeForSlot = 0; // without fading voices
     Voice* oldestForSlot = nullptr;
     Voice* oldestOverall = nullptr;
     Voice* freeVoice = nullptr;
@@ -988,6 +988,7 @@ void MultiSamplomaticAudioProcessor::startVoice(int slotIndex, float velocity, i
                 if (oldestFading == nullptr || v.age < oldestFading->age) oldestFading = &v;
                 continue;
             }
+            ++active;
             if (oldestOverall == nullptr || v.age < oldestOverall->age)
                 oldestOverall = &v;
             if (v.slot == slotIndex)
@@ -1001,24 +1002,11 @@ void MultiSamplomaticAudioProcessor::startVoice(int slotIndex, float velocity, i
             freeVoice = &v;
     }
 
-    // Fade the displaced musical voice in a spare engine voice when possible.
-    // Fading voices do not count towards the slot's musical polyphony.
-    Voice* chosen = nullptr;
-    Voice* spare = freeVoice != nullptr ? freeVoice : oldestFading;
-    if (activeForSlot >= voiceLimit)
-    {
-        if (spare != nullptr)
-        {
-            oldestForSlot->terminationRemaining = oldestForSlot->terminationTotal =
-                juce::jmax(2, (int)std::ceil(0.003 * currentSampleRate));
-            chosen = spare;
-        }
-        else
-            chosen = oldestForSlot; // Full engine: preserve existing hard-steal fallback.
-    }
-    else
-        chosen = spare != nullptr ? spare : oldestOverall;
+    // The displaced note fades out in its own voice while the new one starts in another.
+    Voice* chosen = freeVoice != nullptr ? freeVoice : oldestFading;
     if (chosen == nullptr) return;
+    if (auto* displaced = activeForSlot >= voiceLimit ? oldestForSlot : active >= maxNotes ? oldestOverall : nullptr)
+        displaced->terminationRemaining = displaced->terminationTotal = juce::jmax(2, (int)std::ceil(0.003 * currentSampleRate));
 
     const auto reverse = slot.reverse.load();
     const auto start = juce::jlimit(0.0f, 0.9999f, slot.start.load());

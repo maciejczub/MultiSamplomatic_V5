@@ -14,6 +14,7 @@
 - In live playback, starting transposed notes in a REAPER pitch mode no longer causes CPU spikes or memory allocation; see Live playback in the feature guide.
 - Pitch shifters that start together, also in several instances, no longer do their heaviest work in the same audio block. With 16 instances of SoundTouch the longest block takes about a third of the time it took. In exchange, pitch bend in a REAPER pitch mode can follow up to 10 ms later.
 - Bypassing the plug-in ends its notes. A key or pedal released during bypass no longer leaves a note hanging.
+- A note that exceeds the 64 notes of an instance fades out the oldest one instead of cutting it off.
 - Reset All Controllers also centers the pitch wheel.
 - Slots that use the same file share its audio in memory, and kits like that load faster.
 - The open editor uses far less CPU: it is repainted only when something changes.

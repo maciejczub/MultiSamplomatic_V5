@@ -182,7 +182,7 @@ public:
     std::atomic<bool> sustainPedalDown { false }; // on any MIDI channel
     std::atomic<int> pitchWheel { 8192 };         // the one moved last, 0..16383, centre 8192
     // Where a voice was in its file at the end of the last block, 0..1.
-    static constexpr int maxVoices = 64;
+    static constexpr int maxNotes = 64, maxVoices = maxNotes + 16; // the others let displaced notes fade out
     struct PlayPosition { int slot = -1; float place = 0.0f; bool released = false; };
     PlayPosition playPosition(int voice) const noexcept; // slot -1: the voice is silent
     // Fades out everything that sounds, whatever holds it. Safe to call from any thread: the audio
