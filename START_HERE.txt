@@ -1,6 +1,9 @@
 MULTISAMPLOMATIC LIVE | FORK OF MULTISAMPLOMATIC V5 BY SUBJECT AUDIO
 
-Windows x64: extract this entire folder, then run BUILD_WINDOWS.bat.
+A ready-made build for Windows x64 is at
+https://github.com/maciejczub/MultiSamplomatic_Live/releases/latest
+
+To build it yourself on Windows x64: extract this entire folder, then run BUILD_WINDOWS.bat.
 CMake, Git and Visual Studio with the Desktop development with C++ workload are required.
 For Visual Studio 2022 or 2026, see docs/BUILD.md for explicit commands.
 

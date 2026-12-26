@@ -4,9 +4,11 @@
 
 A multi-output sampler for working quickly with audio samples and MIDI inside REAPER. Load individual hits, slice loops non-destructively, build layered instruments and route samples to separate mixer channels. It is optimized for the stage: stability, low CPU use and short audio blocks come before new features.
 
+**[Download for Windows x64](https://github.com/maciejczub/MultiSamplomatic_Live/releases/latest)** · [Installation](#installation) · [Release notes](CHANGELOG.md)
+
 > **This is a fork of [MultiSamplomatic V5](https://github.com/djsubject/MultiSamplomatic_V5) by Subject Audio**, based on its version 5.1.0. The two have since grown apart: the fork has its own window and a largely reworked sound engine, and is developed independently.
 >
-> Projects and kits of MultiSamplomatic V5 open in MultiSamplomatic Live, because it keeps the identity of the original plug-in. For the same reason, only one of the two can be installed at a time. Settings that only the fork has are ignored by the original. There are no ready-made builds yet, so the fork has to be [built from source](docs/BUILD.md); the releases and the PDF manual of the original project do not include its changes. It is tested only on Windows with REAPER.
+> Projects and kits of MultiSamplomatic V5 open in MultiSamplomatic Live, because it keeps the identity of the original plug-in. For the same reason, only one of the two can be installed at a time. Settings that only the fork has are ignored by the original. The releases and the PDF manual of the original project do not include the changes of the fork. It is tested only on Windows with REAPER.
 
 ## Made for the stage
 
@@ -39,11 +41,19 @@ As an example, 16 instances playing 64 held Classic notes in total took about 2.
 - Optional strict graphical zero-crossing snap, sample-level waveform zoom and anti-click fades.
 - 16 choke groups, 16 round-robin groups with four selection modes, and per-slot mute/solo.
 
+## Installation
+
+1. Download `MultiSamplomatic_Live_…_Windows_x64.zip` from the [latest release](https://github.com/maciejczub/MultiSamplomatic_Live/releases/latest) and extract it.
+2. Close REAPER. If `MultiSamplomatic V5.vst3` is in one of your VST3 folders, move it out: both plug-ins have the same identity.
+3. Copy the whole folder `MultiSamplomatic Live.vst3` to `C:\Program Files\Common Files\VST3`.
+4. Start REAPER. If the plug-in is not on the list, rescan under **Preferences > Plug-ins > VST**.
+
+Back up your projects before you replace a version you play with. The build is not signed. For other systems, or to build it yourself, see the [build instructions](docs/BUILD.md).
+
 ## Getting started
 
-1. Build the VST3 following [Build instructions](docs/BUILD.md), and remove `MultiSamplomatic V5.vst3` from your VST3 folders if it is there.
-2. Insert MultiSamplomatic Live as an instrument. Load or drag audio files into the sampler, map the samples to MIDI notes, and play.
-3. For separate outputs, configure your host's routing. For importing from REAPER Arrange, load the optional [bridge scripts](docs/REAPER_BRIDGE.md).
+1. Insert MultiSamplomatic Live as an instrument. Load or drag audio files into the sampler, map the samples to MIDI notes, and play.
+2. For separate outputs, configure your host's routing. For importing from REAPER Arrange, load the optional [bridge scripts](docs/REAPER_BRIDGE.md).
 
 [**Illustrated manual of the original V5.1.0 (PDF)**](https://raw.githubusercontent.com/djsubject/MultiSamplomatic_V5/main/docs/MultiSamplomatic_V5.1.0_User_Manual.pdf) · [Build instructions](docs/BUILD.md) · [Release notes](CHANGELOG.md) · [Known limitations](docs/KNOWN_LIMITATIONS.md) · [Release provenance](docs/RELEASE_PROVENANCE.md)
 
@@ -75,7 +85,7 @@ See the [feature guide](docs/V5.1_FEATURE_GUIDE.md) for new controls and changes
 
 This project is shared with the community for further development. Fixes, forks, portability work and improvements are welcome. Please report issues with your OS, host version, reproduction steps and relevant settings. See [CONTRIBUTING.md](CONTRIBUTING.md).
 
-The original sampler and bridge source is licensed under [0BSD](LICENSE), with no requirement to personally credit the creator. JUCE and its bundled components have separate licences; a distributed JUCE-linked VST3 must comply with those terms. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+The original sampler and bridge source is licensed under [0BSD](LICENSE), with no requirement to personally credit the creator. JUCE and its bundled components have separate licences, so the ready-made build as a whole is distributed under the [AGPLv3](licenses/AGPL-3.0.txt); its source is attached to each release. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 No sample library is included. Projects and reference-only kits use external audio paths. Portable kits copy audio into a companion folder.
 

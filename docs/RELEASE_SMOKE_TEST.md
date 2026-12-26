@@ -1,6 +1,6 @@
-# V5.1.0 smoke test
+# Smoke test
 
-Final package smoke test pending. Use project copies and retain Alpha 8 as fallback.
+Use project copies and keep the previous version as a fallback.
 
 - [ ] Compile, install only one bundle, rescan and confirm the name MultiSamplomatic Live and the vendor Subject Audio.
 - [ ] Open existing V4/V5 projects, also ones saved under the name MultiSamplomatic V5; verify audio, mapping, routing and automation.

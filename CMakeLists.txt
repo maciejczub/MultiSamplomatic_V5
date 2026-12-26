@@ -1,8 +1,10 @@
 cmake_minimum_required(VERSION 3.22)
-project(MultiSamplomaticV4 VERSION 5.1.0)
+project(MultiSamplomaticV4 VERSION 1.0.0)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
+# Windows: no need for the Visual C++ Redistributable on the computer of the user.
+set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 
 include(FetchContent)
 FetchContent_Declare(JUCE
