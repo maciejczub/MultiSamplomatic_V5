@@ -63,7 +63,9 @@ private:
     juce::String name, number, waveName;
     enum class Layout { allParts, tabs, sampleOnly } layout = Layout::allParts;
     Part part = Part::sample; // chosen with the tabs
-    juce::Rectangle<int> nameArea, numberArea, waveNameArea, tabsArea, modesArea;
+    bool showsCutoff = false; // which of the two envelopes
+    void showEnvelope(bool ofCutoff);
+    juce::Rectangle<int> nameArea, numberArea, waveNameArea, tabsArea, envelopesArea, modesArea;
     std::array<juce::Rectangle<int>, 3> titles;
 
     FlatButton play { "Listen", FlatButton::Style::round, FlatButton::Icon::play };
@@ -78,8 +80,10 @@ private:
     Waveform waveform;
     FlatButton reverse { "Reverse" }, snap { "Snap to zero" }, enlarge { "Enlarge the waveform", FlatButton::Style::plain, FlatButton::Icon::enlarge };
     SoundValue start, end, loopStart, loopEnd, crossfade;
-    EnvelopeGraph envelope;
+    EnvelopeGraph envelope, cutoffEnvelope;
     SoundValue attack, decay, sustain, release;
+    FlatButton levelTab { "Level envelope", FlatButton::Style::segment }, cutoffTab { "Cutoff envelope", FlatButton::Style::segment };
+    SoundValue filterAmount, filterVelocity, filterAttack, filterDecay, filterSustain, filterRelease;
     FilterGraph filter;
     SoundValue cutoff, resonance;
     ControllerButton cutoffController, resonanceController;

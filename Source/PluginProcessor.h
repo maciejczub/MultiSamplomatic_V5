@@ -72,6 +72,10 @@ public:
         std::atomic<float> filterCutoff { 12000.0f };
         std::atomic<float> filterResonance { 0.707f };
         std::atomic<int> filterType { 0 }; // 0 low-pass, 1 high-pass, 2 band-pass, 3 notch
+        // Moves the cutoff of this sound's voices, also of the shared filter.
+        std::atomic<float> filterEnvAmount { 0.0f };   // octaves at the top of the envelope, 0 = off
+        std::atomic<float> filterEnvVelocity { 0.0f }; // 0..1, how much softer notes reduce the amount
+        std::atomic<float> filterAttack { 0.005f }, filterDecay { 0.2f }, filterSustain { 0.0f }, filterRelease { 0.2f };
         std::atomic<int> polyphony { 64 }; // maximum simultaneous voices for this sample slot
     };
 
@@ -227,6 +231,9 @@ private:
         float cachedCutoff = -1.0f, cachedResonance = -1.0f;
         int cachedFilterType = -1;
         int filterTick = 0;
+        float appliedCutoff = -1.0f; // the cached one moved by the filter's envelope
+        float filterEnvelope = 0.0f, filterReleaseStep = -1.0f; // the step is negative before the release
+        bool filterAttackDone = false;
         float b0 = 1.0f, b1 = 0.0f, b2 = 0.0f, a1 = 0.0f, a2 = 0.0f;
         float z1L = 0.0f, z2L = 0.0f, z1R = 0.0f, z2R = 0.0f;
         int age = 0;
@@ -298,6 +305,8 @@ private:
         int output = 0, midiNote = 60, lowKey = 60, highKey = 60, filterType = 0, polyphony = 64;
         float start = 0.0f, end = 1.0f, attack = 0.005f, decay = 0.080f, sustain = 0.85f, release = 0.120f;
         float filterCutoff = 12000.0f, filterResonance = 0.707f;
+        float filterEnvAmount = 0.0f, filterEnvVelocity = 0.0f;
+        float filterAttack = 0.005f, filterDecay = 0.2f, filterSustain = 0.0f, filterRelease = 0.2f;
         int cutoffCC = -1, resonanceCC = -1;
         int cutoffRange = 10100, resonanceRange = 10100;
     };
@@ -369,7 +378,8 @@ private:
     void setSlotSample(int index, std::shared_ptr<const SampleData> sample);
     void handleMidiEvent(const juce::MidiMessageMetadata& event, bool& cancelAudition);
     void renderChunk(juce::AudioBuffer<float>& buffer, int firstFrame, int numFrames);
-    void updateVoiceFilter(Voice& voice, int filterType, float targetCutoff, float targetQ);
+    void updateVoiceFilter(Voice& voice, int filterType, float targetCutoff, float targetQ, float envelopeOctaves);
+    void advanceFilterEnvelope(Voice& voice, const Slot& slot, int frames) const;
     static PlaybackRegion playbackRegion(const Voice& voice, const Slot& slot, const SampleData& sample);
     void releaseVoice(Voice& voice);
     void setSustainPedal(int midiChannel, bool down);

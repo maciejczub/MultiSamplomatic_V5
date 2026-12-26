@@ -118,20 +118,22 @@ void Graph::drawPoint(juce::Graphics& g, juce::Point<float> at, float size, bool
 //==============================================================================
 namespace
 {
-    constexpr Value parts[] { Value::attack, Value::decay, Value::sustain, Value::release };
     // Shares of the width: each time has its own, so that a short one can still be seen and dragged.
     constexpr float side = 8.0f, attackShare = 0.26f, decayShare = 0.30f, releaseShare = 0.30f, keyUpAt = 0.68f, least = 4.0f;
 }
 
-EnvelopeGraph::EnvelopeGraph(Sounds& s) : Graph(s, "Envelope graph") {}
+EnvelopeGraph::EnvelopeGraph(Sounds& s, Kind k) : Graph(s, k == Kind::level ? "Envelope graph" : "Cutoff envelope graph"), kind(k),
+    parts(k == Kind::level ? std::array { Value::attack, Value::decay, Value::sustain, Value::release }
+                           : std::array { Value::filterAttack, Value::filterDecay, Value::filterSustain, Value::filterRelease }) {}
 
 void EnvelopeGraph::update()
 {
     if (sounds.focused() < 0) return;
     auto now = look;
     for (size_t i = 0; i < now.size(); ++i) now[i] = rangeOf(parts[i]).toTravel(sounds.get(sounds.focused(), parts[i]));
-    if (now == look) return;
-    look = now;
+    const bool used = kind == Kind::level || (sounds.filterOn(sounds.focused()) && !juce::exactlyEqual(sounds.get(sounds.focused(), Value::filterAmount), 0.0));
+    if (now == look && used == inUse) return;
+    look = now; inUse = used;
     repaint();
 }
 
@@ -150,29 +152,30 @@ EnvelopeGraph::Points EnvelopeGraph::points() const
 Graph::Grip EnvelopeGraph::gripAt(juce::Point<float> at) const
 {
     const auto p = points();
-    const std::pair<juce::Point<float>, Grip> places[] { { p.attack, { Value::attack, {} } }, { p.decay, { Value::decay, Value::sustain } }, { p.end, { Value::release, {} } } };
+    const std::pair<juce::Point<float>, Grip> places[] { { p.attack, { parts[0], {} } }, { p.decay, { parts[1], parts[2] } }, { p.end, { parts[3], {} } } };
     float nearest = 14.0f;
     Grip found;
     for (const auto& [place, what] : places)
         if (const float distance = at.getDistanceFrom(place); distance < nearest) { nearest = distance; found = what; }
-    if (!found && at.x > p.decay.x && at.x < p.release.x && std::abs(at.y - p.decay.y) < 8.0f) found = { {}, Value::sustain };
+    if (!found && at.x > p.decay.x && at.x < p.release.x && std::abs(at.y - p.decay.y) < 8.0f) found = { {}, parts[2] };
     return found;
 }
 
 juce::Point<float> EnvelopeGraph::travelOf(Grip g) const
 {
     const float width = (float)getWidth() - 2.0f * side;
-    return { width * (g.across == Value::attack ? attackShare : g.across == Value::release ? releaseShare : decayShare), (float)getHeight() - 22.0f };
+    return { width * (g.across == parts[0] ? attackShare : g.across == parts[3] ? releaseShare : decayShare), (float)getHeight() - 22.0f };
 }
 
 juce::String EnvelopeGraph::hintFor(Grip g) const
 {
     const juce::String how = ". Shift is fine, Ctrl-click resets";
-    if (g.across == Value::attack) return "Attack: time to reach full level" + how;
-    if (g.across == Value::decay) return "Drag: decay and sustain" + how;
-    if (g.across == Value::release) return "Release: time to fade after the key" + how;
-    if (g.up) return "Sustain: the level while the key stays down" + how;
-    return "Level over time. Drag the points";
+    const bool level = kind == Kind::level;
+    if (g.across == parts[0]) return (level ? "Attack: time to reach full level" : "Attack: time to reach the full amount") + how;
+    if (g.across == parts[1]) return "Drag: decay and sustain" + how;
+    if (g.across == parts[3]) return (level ? "Release: time to fade after the key" : "Release: time to return to the cutoff after the key") + how;
+    if (g.up) return (level ? "Sustain: the level while the key stays down" : "Sustain: the part of the amount that stays while the key is down") + how;
+    return level ? "Level over time. Drag the points" : "Movement of the cutoff over time. Drag the points";
 }
 
 void EnvelopeGraph::paint(juce::Graphics& g)
@@ -185,14 +188,15 @@ void EnvelopeGraph::paint(juce::Graphics& g)
     g.setColour(juce::Colours::white.withAlpha(0.18f));
     for (float y = 4.0f; y < (float)getHeight(); y += 5.0f) g.fillRect(p.release.x, y, 1.0f, 2.0f);
     g.setColour(colours::textDim); g.setFont(font(11.0f));
-    g.drawText("key up", juce::Rectangle<float>(p.release.x - 64.0f, (float)getHeight() - 20.0f, 60.0f, 14.0f), juce::Justification::centredRight, false);
+    g.drawText("key up", juce::Rectangle<float>(p.release.x - 64.0f, p.release.y > (float)getHeight() - 26.0f ? 4.0f : (float)getHeight() - 20.0f, 60.0f, 14.0f), juce::Justification::centredRight, false);
     juce::Path curve; // straight, as the engine plays it
     curve.startNewSubPath(p.start);
     for (const auto& to : { p.attack, p.decay, p.release, p.end }) curve.lineTo(to);
-    fillAndStroke(g, curve, p.start.x, p.end.x, p.start.y, colours::accent);
-    drawPoint(g, p.attack, 10.0f, grip.across == Value::attack, colours::text);
-    drawPoint(g, p.decay, 10.0f, grip.up.has_value(), colours::text);
-    drawPoint(g, p.end, 10.0f, grip.across == Value::release, colours::text);
+    const auto dots = inUse ? colours::text : colours::textDim;
+    fillAndStroke(g, curve, p.start.x, p.end.x, p.start.y, inUse ? colours::accent : colours::textDim);
+    drawPoint(g, p.attack, 10.0f, grip.across == parts[0], dots);
+    drawPoint(g, p.decay, 10.0f, grip.up.has_value(), dots);
+    drawPoint(g, p.end, 10.0f, grip.across == parts[3], dots);
 }
 
 //==============================================================================

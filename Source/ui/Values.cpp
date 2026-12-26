@@ -79,6 +79,12 @@ juce::String nameOf(Value v)
         case Value::output:       return "Output";
         case Value::choke:        return "Choke group";
         case Value::robin:        return "Round robin group";
+        case Value::filterAttack:   return "Cutoff attack";
+        case Value::filterDecay:    return "Cutoff decay";
+        case Value::filterSustain:  return "Cutoff sustain";
+        case Value::filterRelease:  return "Cutoff release";
+        case Value::filterAmount:   return "Cutoff envelope amount";
+        case Value::filterVelocity: return "Velocity to cutoff envelope";
         case Value::lowKey:       return "Lowest key";
         case Value::highKey:      return "Highest key";
         case Value::root:         return "Root key";
@@ -100,7 +106,10 @@ juce::String textOf(Value v, double x, double seconds)
         case Value::pan:     { const int n = juce::roundToInt(100.0 * x); return n == 0 ? "Centre" : (n < 0 ? "L " : "R ") + juce::String(std::abs(n)); }
         case Value::pitch:   return signedText(x, std::abs(x - std::round(x)) < 0.005 ? 0 : 2) + " st";
         case Value::velocity:
+        case Value::filterSustain:
+        case Value::filterVelocity:
         case Value::sustain: return juce::String(juce::roundToInt(100.0 * x)) + " %";
+        case Value::filterAmount: return std::abs(x) < 0.005 ? juce::String("Off") : signedText(x, std::abs(10.0 * x - std::round(10.0 * x)) < 0.05 ? 1 : 2) + " oct";
         case Value::bend:    return x <= 0.0 ? juce::String("Off") : juce::String::charToString(0x00b1) + juce::String(std::round(x * 100.0) / 100.0) + " st";
         case Value::choke:
         case Value::robin:   return x < 1.0 ? juce::String("Off") : whole;
@@ -118,6 +127,9 @@ juce::String textOf(Value v, double x, double seconds)
         case Value::highVelocity: return whole;
         case Value::attack:
         case Value::decay:
+        case Value::filterAttack:
+        case Value::filterDecay:
+        case Value::filterRelease:
         case Value::release: return shortTimeText(x);
         case Value::cutoff:  return x < 999.5 ? whole + " Hz" : juce::String(x / 1000.0, x < 9995.0 ? 2 : 1) + " kHz";
         case Value::resonance:
@@ -138,15 +150,21 @@ std::optional<double> fromText(Value v, const juce::String& typed)
             if (typed.trim().startsWithIgnoreCase("c")) return 0.0;
             return n ? std::optional((typed.containsAnyOf("lL") ? -std::abs(*n) : *n) / 100.0) : n;
         case Value::velocity:
+        case Value::filterSustain:
+        case Value::filterVelocity:
         case Value::sustain: return n ? std::optional(*n / 100.0) : n;
         case Value::cutoff:  return n ? std::optional(typed.containsIgnoreCase("k") ? *n * 1000.0 : *n) : n;
         case Value::attack:
         case Value::decay:
         case Value::release:
+        case Value::filterAttack:
+        case Value::filterDecay:
+        case Value::filterRelease:
         case Value::start:
         case Value::end:
         case Value::loopStart:
         case Value::loopEnd: return time(typed);
+        case Value::filterAmount:
         case Value::bend:
         case Value::choke:
         case Value::robin:   return typed.trim().equalsIgnoreCase("off") ? 0.0 : n;
@@ -157,7 +175,7 @@ std::optional<double> fromText(Value v, const juce::String& typed)
     }
 }
 
-bool isTwoSided(Value v) { return v == Value::pan || v == Value::pitch || v == Value::velocity; }
+bool isTwoSided(Value v) { return v == Value::pan || v == Value::pitch || v == Value::velocity || v == Value::filterAmount; }
 
 juce::Range<float> barOf(Value v, double value)
 {
@@ -170,6 +188,7 @@ double wheelStep(Value v, bool fine)
     const auto& range = rangeOf(v);
     if (range.whole) return 1.0 / (range.high - range.low);
     if (v == Value::pitch) return (fine ? 0.01 : 1.0) / (range.high - range.low);
+    if (v == Value::filterAmount) return (fine ? 0.01 : 0.2) / (range.high - range.low);
     return fine ? 0.002 : 0.02;
 }
 }
