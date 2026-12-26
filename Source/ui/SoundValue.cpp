@@ -58,7 +58,7 @@ int SoundValue::idealWidth() const
     if (width > 0) return width; // measuring text is slow, and this is asked at every refresh
     // These change their length with every step of a drag; the values next to them should not move along.
     const char* const usual = isPosition(value) ? "888.8 ms" : value == Value::cutoff ? "8.88 kHz" : value == Value::resonance ? "8.88" : value == Value::sustain ? "88 %"
-                              : value == Value::attack || value == Value::decay || value == Value::release ? "888 ms" : "";
+                              : value == Value::attack || value == Value::decay || value == Value::release || value == Value::softSkip ? "888 ms" : "";
     const float text = juce::jmax(textWidth(look.text, textSize), textWidth(usual, textSize));
     return width = (int)std::ceil((label.isEmpty() ? 0.0f : textWidth(label, labelSize) + 2.0f) + text) + 9;
 }
@@ -161,7 +161,7 @@ void SoundValue::mouseDoubleClick(const juce::MouseEvent& e)
     {
         const auto x = fromText(value, text);
         if (!x) return;
-        if (isPosition(value)) sounds.setTime(value, *x, targets); else sounds.setAll(value, *x, targets);
+        if (isTime(value)) sounds.setTime(value, *x, targets); else sounds.setAll(value, *x, targets);
         changed();
     });
 }

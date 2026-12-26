@@ -16,6 +16,7 @@ namespace
         { 0, 1, 0 }, { 0, 1, 1 }, { 0, 1, 0 }, { 0, 1, 1 },
         { 0, 24, 1 }, { 1, 64, 64, Scale::linear, true }, { 1, Processor::numOutputs, 1, Scale::linear, true },
         { 0, 16, 0, Scale::linear, true }, { 0, 16, 0, Scale::linear, true },
+        { 0, 1, 0, Scale::power }, { 0, 2, 0, Scale::linear, true },
         { 0, 127, 0, Scale::linear, true }, { 0, 127, 127, Scale::linear, true }, { 0, 127, 60, Scale::linear, true },
         { 1, 127, 1, Scale::linear, true }, { 1, 127, 127, Scale::linear, true }
     };
@@ -227,6 +228,8 @@ double Sounds::get(int slot, Value v) const
             case Value::output:       return s.output.load() + 1;
             case Value::choke:        return s.chokeGroup.load();
             case Value::robin:        return s.rrGroup.load();
+            case Value::softSkip:     return s.startVelocity.load();
+            case Value::velocityCurve: return s.velocityCurve.load();
             case Value::lowKey:       return s.lowKey.load();
             case Value::highKey:      return s.highKey.load();
             case Value::root:         return s.midiNote.load();
@@ -271,6 +274,8 @@ void Sounds::write(int slot, Value v, double x)
         case Value::output:       s.output.store(n - 1); break;
         case Value::choke:        s.chokeGroup.store(n); break;
         case Value::robin:        s.rrGroup.store(n); break;
+        case Value::softSkip:     s.startVelocity.store((float)x); break;
+        case Value::velocityCurve: s.velocityCurve.store(n); break;
         // The other end of a zone and its root give way, so that a zone is never inside out.
         case Value::lowKey:       s.highKey.store(juce::jmax(n, s.highKey.load())); s.midiNote.store(juce::jmax(n, s.midiNote.load())); s.lowKey.store(n); break;
         case Value::highKey:      s.lowKey.store(juce::jmin(n, s.lowKey.load())); s.midiNote.store(juce::jmin(n, s.midiNote.load())); s.highKey.store(n); break;
@@ -388,6 +393,8 @@ double Sounds::seconds(int slot) const
     return sample && sample->sourceRate > 0.0 ? sample->audio.getNumSamples() / sample->sourceRate : 0.0;
 }
 
+double Sounds::secondsOf(int slot, Value v) const { return seconds(slot) * (v == Value::softSkip ? get(slot, Value::end) - get(slot, Value::start) : 1.0); }
+
 juce::Range<double> Sounds::limits(int slot, Value v) const
 {
     // In float, like the stored positions.
@@ -449,7 +456,7 @@ bool Sounds::setTime(Value v, double time, const SlotSet& targets)
 {
     std::vector<std::pair<int, double>> values;
     for (int i = 0; i < Processor::numSlots; ++i)
-        if (const double length = targets[(size_t)i] ? seconds(i) : 0.0; length > 0.0) values.emplace_back(i, time / length);
+        if (const double length = targets[(size_t)i] ? secondsOf(i, v) : 0.0; length > 0.0) values.emplace_back(i, time / length);
     bool recorded = false;
     return apply(values, v, recorded);
 }

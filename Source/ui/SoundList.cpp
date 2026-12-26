@@ -129,7 +129,7 @@ void SoundList::update()
         now[(size_t)i] = { sample.get(), s.lowKey.load(), s.highKey.load(), sounds.isSelected(i), sample->audio.getNumSamples() == 0,
                            s.muted.load(), s.soloed.load(), s.muted.load(), processor.activeSlotVoices[(size_t)i].load(),
                            valueShown && sounds.isSelected(i) ? sounds.get(i, *valueShown) : 0.0,
-                           valueShown && isPosition(*valueShown) ? sounds.seconds(i) : 1.0,
+                           valueShown && isTime(*valueShown) ? sounds.secondsOf(i, *valueShown) : 1.0,
                            mixer ? columns.look(i) : MixerColumns::Look() };
         soloed = soloed || s.soloed.load();
         ++count;

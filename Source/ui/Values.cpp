@@ -79,6 +79,8 @@ juce::String nameOf(Value v)
         case Value::output:       return "Output";
         case Value::choke:        return "Choke group";
         case Value::robin:        return "Round robin group";
+        case Value::softSkip:     return "Soft notes skip";
+        case Value::velocityCurve: return "Velocity curve";
         case Value::lowKey:       return "Lowest key";
         case Value::highKey:      return "Highest key";
         case Value::root:         return "Root key";
@@ -89,7 +91,7 @@ juce::String nameOf(Value v)
     return {};
 }
 
-juce::String textOf(const Sounds& sounds, int slot, Value v) { return textOf(v, sounds.get(slot, v), isPosition(v) ? sounds.seconds(slot) : 1.0); }
+juce::String textOf(const Sounds& sounds, int slot, Value v) { return textOf(v, sounds.get(slot, v), isTime(v) ? sounds.secondsOf(slot, v) : 1.0); }
 
 juce::String textOf(Value v, double x, double seconds)
 {
@@ -112,6 +114,8 @@ juce::String textOf(Value v, double x, double seconds)
         case Value::end:
         case Value::loopStart:
         case Value::loopEnd: return seconds > 0.0 ? timeText(x * seconds) : juce::String::charToString(0x2013);
+        case Value::softSkip: return x <= 0.0 ? juce::String("Off") : seconds > 0.0 ? shortTimeText(x * seconds) : juce::String::charToString(0x2013);
+        case Value::velocityCurve: return x < 0.5 ? "Linear" : x < 1.5 ? "Soft" : "Hard";
         case Value::voices:
         case Value::output:
         case Value::lowVelocity:
@@ -147,6 +151,7 @@ std::optional<double> fromText(Value v, const juce::String& typed)
         case Value::end:
         case Value::loopStart:
         case Value::loopEnd: return time(typed);
+        case Value::softSkip: return typed.trim().equalsIgnoreCase("off") ? 0.0 : time(typed);
         case Value::bend:
         case Value::choke:
         case Value::robin:   return typed.trim().equalsIgnoreCase("off") ? 0.0 : n;

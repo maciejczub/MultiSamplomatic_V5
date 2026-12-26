@@ -16,6 +16,7 @@
 - Replacing the sample of a sounding slot stops its notes.
 - The Live page shows the pitch wheel as a bar, with its effect on the sound played last in semitones.
 - New sounds start with a pitch bend range of 1 semitone instead of 24. Saved projects and kits keep their ranges.
+- Soft notes can begin later in the sample, for a softer attack, and each sound has a velocity curve: Linear, Soft or Hard.
 - Sustain pedal (CC64): released notes are held until the pedal is up. If CC64 is assigned to a filter, it keeps controlling the filter instead.
 
 ## V5.1.0

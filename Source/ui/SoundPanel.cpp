@@ -20,7 +20,7 @@ namespace
 template <typename F> void SoundPanel::forEachValue(F&& f)
 {
     for (auto* v : { &lowKey, &highKey, &root, &lowVelocity, &highVelocity, &level, &pan, &pitch, &velocity,
-                     &start, &end, &loopStart, &loopEnd, &crossfade, &attack, &decay, &sustain, &release, &cutoff, &resonance,
+                     &start, &end, &loopStart, &loopEnd, &crossfade, &softSkip, &velocityCurve, &attack, &decay, &sustain, &release, &cutoff, &resonance,
                      &output, &choke, &robin, &voices, &bend }) f(*v);
 }
 template <typename F> void SoundPanel::forEachValue(F&& f) const { const_cast<SoundPanel*>(this)->forEachValue([&](const SoundValue& v) { f(v); }); }
@@ -29,12 +29,13 @@ SoundPanel::SoundPanel(Processor& p, Sounds& s) : processor(p), sounds(s),
     lowKey(s, Value::lowKey, SoundValue::Style::text, "Keys"), highKey(s, Value::highKey, SoundValue::Style::text, juce::String::charToString(0x2013)),
     root(s, Value::root, SoundValue::Style::text, "Root"),
     lowVelocity(s, Value::lowVelocity, SoundValue::Style::text, "Velocity"), highVelocity(s, Value::highVelocity, SoundValue::Style::text, juce::String::charToString(0x2013)),
+    velocityCurve(s, Value::velocityCurve, SoundValue::Style::text, "Curve"),
     level(s, Value::level, SoundValue::Style::knob, "Level"), pan(s, Value::pan, SoundValue::Style::knob, "Pan"),
     pitch(s, Value::pitch, SoundValue::Style::knob, "Pitch"), velocity(s, Value::velocity, SoundValue::Style::knob, "Velocity"),
     waveform(p, s),
     start(s, Value::start, SoundValue::Style::text, "Start"), end(s, Value::end, SoundValue::Style::text, "End"),
     loopStart(s, Value::loopStart, SoundValue::Style::text, "Loop"), loopEnd(s, Value::loopEnd, SoundValue::Style::text, juce::String::charToString(0x2013)),
-    crossfade(s, Value::crossfade, SoundValue::Style::text, "Crossfade"),
+    crossfade(s, Value::crossfade, SoundValue::Style::text, "Crossfade"), softSkip(s, Value::softSkip, SoundValue::Style::text, "Soft notes skip"),
     envelope(s),
     attack(s, Value::attack, SoundValue::Style::text, "Attack"), decay(s, Value::decay, SoundValue::Style::text, "Decay"),
     sustain(s, Value::sustain, SoundValue::Style::text, "Sustain"), release(s, Value::release, SoundValue::Style::text, "Release"),
@@ -63,6 +64,8 @@ SoundPanel::SoundPanel(Processor& p, Sounds& s) : processor(p), sounds(s),
     loopStart.setTooltip("Start of the loop" + how);
     loopEnd.setTooltip("End of the loop" + how);
     crossfade.setTooltip("Smooths the jump of the loop, over at most half of its length" + how);
+    softSkip.setTooltip("How much of the beginning the softest notes leave out, for a softer attack. The hardest notes play all of it" + how);
+    velocityCurve.setTooltip("How velocity changes the level and what soft notes skip");
     reverse.setTooltip("Plays the sound backwards");
     snap.setTooltip("Markers dragged on the waveform stop only where all channels cross zero, which avoids clicks");
     attack.setTooltip("Time to reach full level" + how);
@@ -95,7 +98,7 @@ SoundPanel::SoundPanel(Processor& p, Sounds& s) : processor(p), sounds(s),
         v.onChange = [this] { changed(); };
         addChildComponent(v);
     });
-    for (auto* v : { &output, &choke, &robin }) { v->onMenu = [this, v] { showGroupMenu(*v, v->getLocalBounds(), sounds, v->value, [this] { if (onChange) onChange(); }); }; v->setMouseCursor(juce::MouseCursor::PointingHandCursor); }
+    for (auto* v : { &output, &choke, &robin, &velocityCurve }) { v->onMenu = [this, v] { showGroupMenu(*v, v->getLocalBounds(), sounds, v->value, [this] { if (onChange) onChange(); }); }; v->setMouseCursor(juce::MouseCursor::PointingHandCursor); }
 
     for (auto* b : { &play, &mute, &solo, &fold }) addChildComponent(b);
     for (auto* b : { &mute, &solo }) b->setCompact();
@@ -411,8 +414,10 @@ void SoundPanel::placeSample(juce::Rectangle<int> area)
     const auto place = [&top](FlatButton& b, int width) { b.setBounds(top.removeFromRight(width).withSizeKeepingCentre(width, 24)); top.removeFromRight(4); };
     place(enlarge, 28); place(snap, snap.idealWidth()); place(reverse, reverse.idealWidth());
     waveNameArea = top.withTrimmedRight(8);
-    if (looping) placeValues(area, { { &start, &end }, { &loopStart, &loopEnd, &crossfade } });
-    else placeValues(area, { { &start, &end } });
+    softSkip.setLabel("Soft notes skip");
+    if (start.idealWidth() + end.idealWidth() + softSkip.idealWidth() + 20 > area.getWidth()) softSkip.setLabel("Skip");
+    if (looping) placeValues(area, { { &start, &end, &softSkip }, { &loopStart, &loopEnd, &crossfade } });
+    else placeValues(area, { { &start, &end, &softSkip } });
     waveform.setBounds(area);
 }
 
@@ -451,10 +456,12 @@ void SoundPanel::resized()
 
     for (juce::Component* c : std::initializer_list<juce::Component*> { &play, &mute, &solo, &lowKey, &highKey, &root }) show(*c, !empty);
     for (auto* v : { &lowVelocity, &highVelocity }) show(*v, !empty && wide);
+    const bool withCurve = area.getWidth() >= 760;
+    show(velocityCurve, !empty && withCurve);
     for (juce::Component* c : std::initializer_list<juce::Component*> { &output, &choke, &robin, &voices, &bend }) show(*c, !empty && open);
     for (auto* v : { &level, &pan, &pitch, &velocity }) show(*v, !empty && open);
     const bool filled = !empty && open, sample = filled && isShown(Part::sample), shape = filled && isShown(Part::envelope), tone = filled && isShown(Part::filter);
-    for (juce::Component* c : std::initializer_list<juce::Component*> { &waveform, &reverse, &snap, &enlarge, &start, &end }) show(*c, sample);
+    for (juce::Component* c : std::initializer_list<juce::Component*> { &waveform, &reverse, &snap, &enlarge, &start, &end, &softSkip }) show(*c, sample);
     for (auto* v : { &loopStart, &loopEnd, &crossfade }) show(*v, sample && looping);
     for (juce::Component* c : std::initializer_list<juce::Component*> { &envelope, &attack, &decay, &sustain, &release }) show(*c, shape);
     for (juce::Component* c : std::initializer_list<juce::Component*> { &filter, &cutoff, &resonance, &cutoffController, &resonanceController, &filterPower, &filterType, &filterScope }) show(*c, tone);
@@ -468,6 +475,7 @@ void SoundPanel::resized()
 
     top.removeFromRight(8);
     const auto pair = [&](SoundValue& low, SoundValue& high) { place(top, high, high.idealWidth(), 26, true); top.removeFromRight(3); place(top, low, low.idealWidth(), 26, true); top.removeFromRight(12); };
+    if (withCurve) { place(top, velocityCurve, velocityCurve.idealWidth(), 26, true); top.removeFromRight(12); }
     if (wide) pair(lowVelocity, highVelocity);
     place(top, root, root.idealWidth(), 26, true);
     top.removeFromRight(12);

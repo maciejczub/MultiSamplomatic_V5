@@ -32,7 +32,7 @@ private:
     struct Look
     {
         const void* sample = nullptr;
-        double start = 0.0, end = 1.0, loopStart = 0.0, loopEnd = 1.0;
+        double start = 0.0, end = 1.0, softStart = 0.0, loopStart = 0.0, loopEnd = 1.0;
         bool looping = false, untilRelease = false, reversed = false;
         bool operator==(const Look&) const = default;
     };

@@ -19,6 +19,8 @@ enum class Value
     attack, decay, sustain, release, cutoff, resonance, crossfade,
     start, end, loopStart, loopEnd, // positions in the file, 0..1, also for a reversed sound
     bend, voices, output, choke, robin, // output counts from 1, group 0 = off
+    softSkip,       // part of the used file that the softest notes leave out, shown as time
+    velocityCurve,  // 0..2: linear, soft, hard
     lowKey, highKey, root, lowVelocity, highVelocity,
     count
 };
@@ -34,6 +36,7 @@ struct ValueRange
 const ValueRange& rangeOf(Value);
 
 inline bool isPosition(Value v) { return v >= Value::start && v <= Value::loopEnd; }
+inline bool isTime(Value v) { return isPosition(v) || v == Value::softSkip; } // in a file: a part of its length
 inline bool isFilter(Value v) { return v == Value::cutoff || v == Value::resonance; }
 
 // A MIDI controller that moves the cutoff or the resonance of a filter.
@@ -106,6 +109,7 @@ public:
 
     double get(int slot, Value) const;
     double seconds(int slot) const;              // length of the file, 0 = missing
+    double secondsOf(int slot, Value) const;     // of what the value is a part of
     juce::Range<double> limits(int slot, Value) const; // the end stays behind the start, and the loop between them
 
     // Dragging moves every target by the same amount, so differences between sounds survive, and one
@@ -128,7 +132,7 @@ public:
 
     // Typed or chosen values are the same for every target.
     bool setAll(Value, double value, const SlotSet& targets);
-    bool setTime(Value position, double seconds, const SlotSet& targets); // typed positions
+    bool setTime(Value, double seconds, const SlotSet& targets); // typed times in a file
     bool reset(Value v, const SlotSet& targets) { return setAll(v, rangeOf(v).initial, targets); }
     void reset(const std::vector<Value>&, const SlotSet& targets); // in one undo step
     bool arrange(Arrange, const SlotSet& targets);
