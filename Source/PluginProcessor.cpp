@@ -1308,7 +1308,6 @@ int MultiSamplomaticAudioProcessor::feedPitchShifter(Voice& voice, const SampleD
         shifter.ratio = voice.pitchRatio;
         shifter.engine->set_shift(voice.pitchRatio);
     }
-    shifter.next = shifter.available = 0;
     for (int fed = 0;; fed += 64)
     {
         shifter.available = juce::jmax(0, shifter.engine->GetSamples((int)shifter.frames.size() / 2, shifter.frames.data()));
@@ -1341,8 +1340,13 @@ bool MultiSamplomaticAudioProcessor::acquirePitchShifter(Voice& voice)
         shifter.engine->set_shift(voice.pitchRatio);
         shifter.ratio = voice.pitchRatio;
         shifter.readPosition = voice.position;
-        shifter.next = shifter.available = 0;
+        shifter.available = 0;
         shifter.primed = shifter.produced = shifter.consumed = 0;
+        // Engines compute much of their output at once, every few hundred frames. Notes that start together,
+        // also in other instances, would all do so in the same block. Different reserves keep them apart.
+        static std::atomic<unsigned> started { 0 };
+        const double spread = started.fetch_add(1, std::memory_order_relaxed) * 0.6180339887;
+        shifter.reserve = isNonRealtime() ? 0 : (int)((spread - std::floor(spread)) * maxReserve);
         voice.shifter = (int)i;
         voice.shifterLag = 0;
         return true;
@@ -1390,9 +1394,7 @@ void MultiSamplomaticAudioProcessor::primePitchShifters(int blockFrames)
             if (shifter.available > 0)
             {
                 // Output that lies in the past is only kept for aligning the transition.
-                for (int i = 0; i < shifter.available; ++i)
-                    shifter.push((float)shifter.frames[(size_t)(2 * i)], (float)shifter.frames[(size_t)(2 * i + 1)]);
-                shifter.available = 0;
+                shifter.keepOutput();
                 if (shifter.produced >= voice.shifterLag + alignmentWindow) joinPitchShifter(voice, *sample, region);
             }
             else if (shifter.primed >= maxPrimingFrames)
@@ -1461,6 +1463,12 @@ void MultiSamplomaticAudioProcessor::readPitchShiftedFrame(Voice& voice, const S
 
     auto& shifter = (*pitchShifters)[(size_t)voice.shifter];
     float shiftedLeft = 0.0f, shiftedRight = 0.0f;
+    if (shifter.produced - shifter.consumed <= shifter.reserve)
+    {
+        feedPitchShifter(voice, sample, region, isNonRealtime() ? maxPrimingFrames : maxLiveFeed);
+        if (shifter.available == 0) shifter.reserve = 0; // no answer: use up what is left before asking again
+        shifter.keepOutput();
+    }
     if (shifter.consumed < shifter.produced)
     {
         shiftedLeft = shifter.history(shifter.consumed, 0);
@@ -1469,21 +1477,10 @@ void MultiSamplomaticAudioProcessor::readPitchShiftedFrame(Voice& voice, const S
     }
     else
     {
-        if (shifter.next >= shifter.available)
-            feedPitchShifter(voice, sample, region, isNonRealtime() ? maxPrimingFrames : maxLiveFeed);
-        if (shifter.next < shifter.available)
-        {
-            shiftedLeft = (float)shifter.frames[(size_t)(2 * shifter.next)];
-            shiftedRight = (float)shifter.frames[(size_t)(2 * shifter.next + 1)];
-            ++shifter.next;
-        }
-        else
-        {
-            // The engine does not answer. Do not ask again for every following frame.
-            voice.directPosition = voice.position;
-            continueResampled(voice);
-            return;
-        }
+        // The engine does not answer. Do not ask again for every following frame.
+        voice.directPosition = voice.position;
+        continueResampled(voice);
+        return;
     }
     if (voice.shiftMix < 1.0f)
     {

@@ -264,6 +264,7 @@ private:
 
     // How far the start of a pitch shifter may be moved to align it with the resampled signal.
     static constexpr int maxAlignment = 480, alignmentWindow = 480;
+    static constexpr int maxReserve = alignmentWindow; // that much is ready when a shifter takes over
     static constexpr int maxPrimingFrames = 1 << 17, maxLiveFeed = 1 << 13;
     // REAPER's engines need up to 8 MB each, so only this many are kept ready for live playback.
     static constexpr size_t maxLiveShifters = 16;
@@ -275,13 +276,19 @@ private:
         bool warm = false;
         double readPosition = 0.0;
         double ratio = 1.0;
-        int next = 0, available = 0;
+        int available = 0;
         std::array<double, 64> frames {}; // interleaved stereo
-        // Most recent output while priming, addressed by the number of frames since the start.
+        // Most recent output, addressed by the number of frames since the start.
         int primed = 0, produced = 0, consumed = 0;
+        int reserve = 0; // frames of output kept ready
         std::array<float, 2048 * 2> recent {};
         float& history(int frame, int channel) { return recent[(size_t)(2 * (frame & 2047) + channel)]; }
-        void push(float l, float r) { history(produced, 0) = l; history(produced, 1) = r; ++produced; }
+        void keepOutput()
+        {
+            for (int i = 0; i < available; ++i, ++produced)
+                for (int channel = 0; channel < 2; ++channel) history(produced, channel) = (float)frames[(size_t)(2 * i + channel)];
+            available = 0;
+        }
     };
 
     struct PlaybackRegion
