@@ -17,12 +17,12 @@ jobs:
       - name: Package complete VST3 bundle
         shell: pwsh
         run: |
-          $bundle = "build/MultiSamplomaticV4_artefacts/Release/VST3/MultiSamplomatic V5.vst3"
+          $bundle = "build/MultiSamplomaticV4_artefacts/Release/VST3/MultiSamplomatic Live.vst3"
           if (!(Test-Path -LiteralPath $bundle -PathType Container)) { throw "VST3 bundle not found: $bundle" }
-          Compress-Archive -LiteralPath $bundle -DestinationPath MultiSamplomatic_V5_Windows_x64_VST3.zip
+          Compress-Archive -LiteralPath $bundle -DestinationPath MultiSamplomatic_Live_Windows_x64_VST3.zip
       - name: Upload build artifact for review
         uses: actions/upload-artifact@v4
         with:
-          name: MultiSamplomatic-V5-Windows-x64-VST3
-          path: MultiSamplomatic_V5_Windows_x64_VST3.zip
+          name: MultiSamplomatic-Live-Windows-x64-VST3
+          path: MultiSamplomatic_Live_Windows_x64_VST3.zip
           if-no-files-found: error

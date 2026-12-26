@@ -11,6 +11,6 @@ For a bug report, include:
 
 For a proposed change, keep unrelated edits separate. Test project recall, kits, note release, looping, automation, output routing, undo/redo and relevant GUI interactions. See docs/RELEASE_SMOKE_TEST.md.
 
-Changes to plug-in identity, parameter IDs/order or state serialization can break older projects. The existing CMake target, manufacturer code, plug-in code, bundle ID and communication folder are intentionally retained. If making a deliberately incompatible fork, document that decision and use a distinguishable identity to avoid host conflicts.
+Changes to plug-in identity, parameter IDs/order or state serialization can break older projects. The existing CMake target, manufacturer code, plug-in code, bundle ID and communication folder are intentionally retained, also under the name MultiSamplomatic Live. If making a deliberately incompatible fork, document that decision and use a distinguishable identity to avoid host conflicts.
 
 Community contributions are voluntary; there is no guaranteed support or release schedule.

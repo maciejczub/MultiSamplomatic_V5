@@ -17,7 +17,7 @@ juce_add_plugin(MultiSamplomaticV4
     PLUGIN_MANUFACTURER_CODE OAtl
     PLUGIN_CODE Msv6
     FORMATS VST3
-    PRODUCT_NAME "MultiSamplomatic V5"
+    PRODUCT_NAME "MultiSamplomatic Live"
     IS_SYNTH TRUE
     NEEDS_MIDI_INPUT TRUE
     NEEDS_MIDI_OUTPUT FALSE

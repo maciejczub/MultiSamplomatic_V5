@@ -1,11 +1,11 @@
 @echo off
 setlocal
 cd /d "%~dp0"
-title Build MultiSamplomatic V5 - 5.1.0
+title Build MultiSamplomatic Live - 5.1.0
 
 echo.
 echo ============================================
-echo   MultiSamplomatic V5 - 5.1.0 VST3
+echo   MultiSamplomatic Live - 5.1.0 VST3
 echo ============================================
 echo.
 echo This builds the 64-bit Windows VST3 bundle.
@@ -42,12 +42,12 @@ echo [2/2] Compiling VST3...
 cmake --build build --config Release --target MultiSamplomaticV4_VST3
 if errorlevel 1 goto failed
 
-if not exist "build\MultiSamplomaticV4_artefacts\Release\VST3\MultiSamplomatic V5.vst3\" goto failed
+if not exist "build\MultiSamplomaticV4_artefacts\Release\VST3\MultiSamplomatic Live.vst3\" goto failed
 
 echo.
 echo BUILD FINISHED.
 echo Copy the entire bundle from:
-echo %CD%\build\MultiSamplomaticV4_artefacts\Release\VST3\MultiSamplomatic V5.vst3
+echo %CD%\build\MultiSamplomaticV4_artefacts\Release\VST3\MultiSamplomatic Live.vst3
 echo to your VST3 folder, e.g. C:\Program Files\Common Files\VST3
 echo Close REAPER before replacing an existing build.
 echo Keep previous bundles backed up outside scanned folders.

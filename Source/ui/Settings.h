@@ -7,7 +7,7 @@ namespace ui
 inline juce::PropertiesFile::Options settingsOptions()
 {
     juce::PropertiesFile::Options o;
-    o.applicationName = "MultiSamplomatic V5";
+    o.applicationName = "MultiSamplomatic V5"; // the former name, which keeps the settings made before
     o.filenameSuffix = "settings";
     o.folderName = "Open Audio Tools";
     return o;

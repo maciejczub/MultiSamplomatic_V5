@@ -1,24 +1,24 @@
-MULTISAMPLOMATIC V5 | SUBJECT AUDIO | RELEASE 5.1.0
+MULTISAMPLOMATIC LIVE | FORK OF MULTISAMPLOMATIC V5 BY SUBJECT AUDIO
 
 Windows x64: extract this entire folder, then run BUILD_WINDOWS.bat.
 CMake, Git and Visual Studio with the Desktop development with C++ workload are required.
 For Visual Studio 2022 or 2026, see docs/BUILD.md for explicit commands.
 
 The compiled bundle will be:
-  build\MultiSamplomaticV4_artefacts\Release\VST3\MultiSamplomatic V5.vst3
+  build\MultiSamplomaticV4_artefacts\Release\VST3\MultiSamplomatic Live.vst3
 
 Close REAPER before replacing an installed build. Back up your previous complete VST3 bundle
-outside all scanned VST3 folders. Only keep one installed copy with this plug-in identity.
+outside all scanned VST3 folders. Only keep one installed copy with this plug-in identity:
+also move "MultiSamplomatic V5.vst3" away, because both have the same identity.
 Copy the entire .vst3 bundle (not only its inner binary) to your VST3 folder and rescan.
 
 See docs/BUILD.md for macOS and Linux build guidance.
 See docs/MultiSamplomatic_V5.0.1_User_Manual.pdf for the previous manual; V5.1 additions are described in docs/V5.1_FEATURE_GUIDE.md.
 See docs/REAPER_BRIDGE.md for optional Windows REAPER integration.
 
-V5.1 preserves the tested Alpha 8 C++ source and Lua scripts.
-The product is still MultiSamplomatic V5, version 5.1.0, vendor Subject Audio.
-The legacy internal codes, paths and build target are intentional for compatibility.
-No functional changes from Alpha 8; only release packaging and documentation changes.
+This fork is based on version 5.1.0 and changes both the sound engine and the window; see CHANGELOG.md.
+The legacy internal codes, paths and build target are intentional: projects and kits of
+MultiSamplomatic V5 open in it.
 
 This is a source package, not a compiled plug-in. Test the release build in project copies
 before replacing your working version. macOS/Linux builds and bridge portability are unverified.

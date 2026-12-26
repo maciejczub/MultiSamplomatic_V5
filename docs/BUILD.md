@@ -1,4 +1,4 @@
-# Building MultiSamplomatic V5 — V5.1.0
+# Building MultiSamplomatic Live
 
 This is a CMake/JUCE C++20 VST3 instrument. The CMake configuration is unchanged from the tested V5.1 Alpha 8 source.
 
@@ -42,7 +42,7 @@ For Visual Studio 2022, replace the generator with `"Visual Studio 17 2022"`.
 Output:
 
 ```text
-build/MultiSamplomaticV4_artefacts/Release/VST3/MultiSamplomatic V5.vst3
+build/MultiSamplomaticV4_artefacts/Release/VST3/MultiSamplomatic Live.vst3
 ```
 
 Close REAPER and copy the **entire VST3 bundle directory** into `C:\Program Files\Common Files\VST3` (administrator permission may be required). Rescan in REAPER under Preferences > Plug-ins > VST.
@@ -69,8 +69,8 @@ To install the native build for your user account:
 
 ```sh
 mkdir -p "$HOME/Library/Audio/Plug-Ins/VST3"
-ditto "build-macos/MultiSamplomaticV4_artefacts/Release/VST3/MultiSamplomatic V5.vst3" \
-  "$HOME/Library/Audio/Plug-Ins/VST3/MultiSamplomatic V5.vst3"
+ditto "build-macos/MultiSamplomaticV4_artefacts/Release/VST3/MultiSamplomatic Live.vst3" \
+  "$HOME/Library/Audio/Plug-Ins/VST3/MultiSamplomatic Live.vst3"
 ```
 
 Quit the host before replacing a bundle; back up any earlier version outside scanned directories. Rescan plug-ins. Published macOS binaries may require appropriate code signing/notarisation; this source package does not supply signed binaries or certify a minimum supported macOS version. The REAPER bridge is Windows-only.
@@ -100,7 +100,7 @@ Output and per-user installation:
 
 ```sh
 mkdir -p "$HOME/.vst3"
-cp -a "build-linux/MultiSamplomaticV4_artefacts/Release/VST3/MultiSamplomatic V5.vst3" "$HOME/.vst3/"
+cp -a "build-linux/MultiSamplomaticV4_artefacts/Release/VST3/MultiSamplomatic Live.vst3" "$HOME/.vst3/"
 ```
 
 Rescan in a native Linux VST3 host. The REAPER bridge is Windows-only; file drag/drop and ordinary file loading are the intended alternatives. Linux architecture compatibility and GUI behavior still need community testing.
@@ -114,7 +114,7 @@ See [third-party notices](../THIRD_PARTY_NOTICES.md) before distributing a binar
 ## Compatibility and troubleshooting
 
 - The internal target is deliberately **MultiSamplomaticV4_VST3**, and the output directory includes **MultiSamplomaticV4_artefacts**. Do not rename the CMake target or VST3 identity merely to match the public version.
-- Do not keep Beta and Release bundles simultaneously in scanned folders; they share the same identity. Back up the old bundle and projects before replacing it.
+- Do not keep this plug-in and MultiSamplomatic V5, or two builds of either, in scanned folders at the same time: they share one identity. Installing MultiSamplomatic Live does not overwrite `MultiSamplomatic V5.vst3`, so move that bundle away. Back up the old bundle and projects before replacing it.
 - If configuration fails, check CMake/Git/compiler versions and the error, use a fresh build folder, and retry with the correct generator.
 - If the host does not find the plug-in, check architecture, complete bundle installation, search paths and host scan cache.
 - A successful compile is not a successful host test. Run the [release smoke test](RELEASE_SMOKE_TEST.md) on the intended machine.

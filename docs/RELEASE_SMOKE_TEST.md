@@ -2,8 +2,8 @@
 
 Final package smoke test pending. Use project copies and retain Alpha 8 as fallback.
 
-- [ ] Compile, install only one bundle, rescan and confirm version 5.1.0 and unchanged product/vendor.
-- [ ] Open existing V4/V5 projects; verify audio, mapping, routing and automation.
+- [ ] Compile, install only one bundle, rescan and confirm the name MultiSamplomatic Live and the vendor Subject Audio.
+- [ ] Open existing V4/V5 projects, also ones saved under the name MultiSamplomatic V5; verify audio, mapping, routing and automation.
 - [ ] Test trim, reverse, ADSR, velocity, loop/crossfade and audition.
 - [ ] Test overlapping zones, velocity layers, Alt+Drag and undo/redo.
 - [ ] Test CC7/10, filter CC and host automation.

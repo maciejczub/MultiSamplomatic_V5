@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- The fork is now called **MultiSamplomatic Live**, and its file `MultiSamplomatic Live.vst3`. Its identity is unchanged, so projects and kits of MultiSamplomatic V5 open as before. Remove `MultiSamplomatic V5.vst3` when installing it.
 - New plug-in window with three pages, in place of the old one with its Compact and Classic layouts. **Map**: a large key map for moving, resizing, copying, arranging and deleting zones, a playable keyboard, a searchable list of sounds, and the settings of one or several sounds with a waveform that shows where each voice is playing and graphs for the envelope and the filter. **Mixer**: a table with the values and groups of all sounds, above the same settings. **Live**: large status text and a button that stops all notes. The window size and the scale of text are adjustable separately.
 - Dropped files show their zones in advance and are placed by the notes, velocities and repetitions in their headers or names.
 - New and opened kits can be undone, and missing files are searched for in a whole folder at once.
