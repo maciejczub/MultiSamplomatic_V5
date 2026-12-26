@@ -64,6 +64,7 @@ SoundPanel::SoundPanel(Processor& p, Sounds& s) : processor(p), sounds(s),
     loopEnd.setTooltip("End of the loop" + how);
     crossfade.setTooltip("Smooths the jump of the loop, over at most half of its length" + how);
     reverse.setTooltip("Plays the sound backwards");
+    keepLength.setTooltip("Transposed notes keep the length of the sample. Off, they get shorter or longer, as in Classic, and need far less CPU");
     snap.setTooltip("Markers dragged on the waveform stop only where all channels cross zero, which avoids clicks");
     attack.setTooltip("Time to reach full level" + how);
     decay.setTooltip("Time to fall to the sustain level" + how);
@@ -138,8 +139,9 @@ SoundPanel::SoundPanel(Processor& p, Sounds& s) : processor(p), sounds(s),
         tabs[i]->onClick = [this, i] { show((Part)i); };
         addChildComponent(tabs[i]);
     }
-    for (auto* b : { &reverse, &snap, &enlarge }) addChildComponent(b);
+    for (auto* b : { &reverse, &keepLength, &snap, &enlarge }) addChildComponent(b);
     reverse.onClick = [this] { sounds.setReversed(!sounds.allReversed(sounds.selected()), sounds.selected()); changed(); };
+    keepLength.onClick = [this] { sounds.setKeepLength(!sounds.allKeepLength(sounds.selected()), sounds.selected()); changed(); };
     snap.onClick = [this] { processor.waveformSnapZero.store(!processor.waveformSnapZero.load()); processor.notifyStateChanged(); changed(); };
     enlarge.onClick = [this] { setEnlarged(!enlarged); };
     setEnlarged(false);
@@ -289,6 +291,7 @@ void SoundPanel::update()
     const bool nowEmpty = focus < 0;
     juce::String nowName, nowNumber;
     bool nowMissing = false, nowLooping = false;
+    const bool nowShifting = processor.getActivePitchMode() != Processor::classicPitchMode;
     juce::String nowWaveName;
     if (!nowEmpty)
     {
@@ -304,6 +307,7 @@ void SoundPanel::update()
         const auto mode = sounds.playMode(focus);
         nowLooping = mode == PlayMode::loop || mode == PlayMode::loopThenTail;
         reverse.setToggleState(sounds.allReversed(selected), juce::dontSendNotification);
+        keepLength.setToggleState(sounds.allKeepLength(selected), juce::dontSendNotification);
         bool allFiltered = true, sameType = true;
         for (int i = 0; i < Processor::numSlots; ++i)
         {
@@ -337,9 +341,9 @@ void SoundPanel::update()
     unsigned int width = 0;
     forEachValue([&](SoundValue& v) { v.update(); width = width * 31u + (unsigned int)v.idealWidth(); });
     for (auto* b : std::initializer_list<FlatButton*> { &cutoffController, &resonanceController, &filterType, &filterScope }) width = width * 31u + (unsigned int)b->getButtonText().hashCode();
-    const bool changed = nowName != name || nowNumber != number || nowEmpty != empty || nowMissing != missing || nowLooping != looping || nowWaveName != waveName;
+    const bool changed = nowName != name || nowNumber != number || nowEmpty != empty || nowMissing != missing || nowLooping != looping || nowShifting != shifting || nowWaveName != waveName;
     if (!changed && width == contentWidth) return;
-    name = nowName; number = nowNumber; empty = nowEmpty; missing = nowMissing; looping = nowLooping; waveName = nowWaveName; contentWidth = width;
+    name = nowName; number = nowNumber; empty = nowEmpty; missing = nowMissing; looping = nowLooping; shifting = nowShifting; waveName = nowWaveName; contentWidth = width;
     resized();
     if (waveform.isVisible()) waveform.update();
     if (changed) repaint();
@@ -409,7 +413,12 @@ void SoundPanel::placeSample(juce::Rectangle<int> area)
 {
     auto top = header(Part::sample, area);
     const auto place = [&top](FlatButton& b, int width) { b.setBounds(top.removeFromRight(width).withSizeKeepingCentre(width, 24)); top.removeFromRight(4); };
-    place(enlarge, 28); place(snap, snap.idealWidth()); place(reverse, reverse.idealWidth());
+    place(enlarge, 28);
+    snap.setButtonText("Snap to zero");
+    if (shifting && snap.idealWidth() + reverse.idealWidth() + keepLength.idealWidth() + 12 > top.getWidth()) snap.setButtonText("Snap");
+    place(snap, snap.idealWidth());
+    if (shifting) place(keepLength, keepLength.idealWidth());
+    place(reverse, reverse.idealWidth());
     waveNameArea = top.withTrimmedRight(8);
     if (looping) placeValues(area, { { &start, &end }, { &loopStart, &loopEnd, &crossfade } });
     else placeValues(area, { { &start, &end } });
@@ -455,6 +464,7 @@ void SoundPanel::resized()
     for (auto* v : { &level, &pan, &pitch, &velocity }) show(*v, !empty && open);
     const bool filled = !empty && open, sample = filled && isShown(Part::sample), shape = filled && isShown(Part::envelope), tone = filled && isShown(Part::filter);
     for (juce::Component* c : std::initializer_list<juce::Component*> { &waveform, &reverse, &snap, &enlarge, &start, &end }) show(*c, sample);
+    show(keepLength, sample && shifting); // Classic never keeps it
     for (auto* v : { &loopStart, &loopEnd, &crossfade }) show(*v, sample && looping);
     for (juce::Component* c : std::initializer_list<juce::Component*> { &envelope, &attack, &decay, &sustain, &release }) show(*c, shape);
     for (juce::Component* c : std::initializer_list<juce::Component*> { &filter, &cutoff, &resonance, &cutoffController, &resonanceController, &filterPower, &filterType, &filterScope }) show(*c, tone);

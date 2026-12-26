@@ -228,6 +228,7 @@ MultiSamplomaticAudioProcessor::UndoSnapshot MultiSamplomaticAudioProcessor::mak
         dest.loopStart = source.loopStart.load(); dest.loopEnd = source.loopEnd.load();
         dest.loopCrossfadeMs = source.loopCrossfadeMs.load();
         dest.lowVelocity = source.lowVelocity.load(); dest.highVelocity = source.highVelocity.load();
+        dest.keepLength = source.keepLength.load();
         dest.reverse = source.reverse.load(); dest.gain = source.gain.load(); dest.pan = source.pan.load();
         dest.pitch = source.pitch.load(); dest.bendRange = source.bendRange.load(); dest.output = source.output.load();
         dest.midiNote = source.midiNote.load(); dest.lowKey = source.lowKey.load(); dest.highKey = source.highKey.load();
@@ -284,6 +285,7 @@ void MultiSamplomaticAudioProcessor::restoreUndoSnapshot(const UndoSnapshot& sta
         dest.loopStart.store(source.loopStart); dest.loopEnd.store(source.loopEnd);
         dest.loopCrossfadeMs.store(source.loopCrossfadeMs);
         dest.lowVelocity.store(source.lowVelocity); dest.highVelocity.store(source.highVelocity);
+        dest.keepLength.store(source.keepLength);
         dest.reverse.store(source.reverse); dest.gain.store(source.gain); dest.pan.store(source.pan);
         dest.pitch.store(source.pitch); dest.bendRange.store(source.bendRange); dest.output.store(source.output);
         dest.midiNote.store(source.midiNote); dest.lowKey.store(source.lowKey); dest.highKey.store(source.highKey);
@@ -692,6 +694,7 @@ void MultiSamplomaticAudioProcessor::clearSample(int index)
     // Clearing removes the audio and resets sample-specific sound controls.
     // Instrument mapping, output, polyphony and bend range stay with the lane.
     slot.reverse.store(false);
+    slot.keepLength.store(true);
     slot.oneShot.store(false);
     slot.muted.store(false); slot.soloed.store(false);
     slot.chokeGroup.store(0);
@@ -927,7 +930,8 @@ void MultiSamplomaticAudioProcessor::startVoice(int slotIndex, float velocity, i
     const int rootKey = juce::jlimit(0, 127, slot.midiNote.load());
     const int noteOffset = triggeredNote >= 0 ? triggeredNote - rootKey : 0;
     chosen->baseIncrement = (sample->sourceRate / currentSampleRate) * std::pow(2.0, ((double)slot.pitch.load() + noteOffset) / 12.0);
-    chosen->keepsLength = pitchShifters != nullptr;
+    chosen->keepsLength = pitchShifters != nullptr && slot.keepLength.load();
+    chosen->interpolated = pitchShifters != nullptr && !chosen->keepsLength;
     chosen->directPosition = chosen->position;
     chosen->sourceStep = sample->sourceRate / currentSampleRate;
     chosen->midiChannel = juce::jlimit(1, 16, midiChannel);
@@ -1801,6 +1805,7 @@ juce::XmlElement MultiSamplomaticAudioProcessor::createStateXml() const
         e->setAttribute("index", i);
         e->setAttribute("path", getSamplePath(i));
         e->setAttribute("reverse", s.reverse.load());
+        e->setAttribute("keepLength", s.keepLength.load());
         e->setAttribute("oneShot", s.oneShot.load());
         e->setAttribute("muted", s.muted.load());
         e->setAttribute("soloed", s.soloed.load());
@@ -2067,6 +2072,7 @@ void MultiSamplomaticAudioProcessor::setStateInformation(const void* data, int s
         if (i < 0 || i >= numSlots) continue;
         auto& s = slots[(size_t)i];
         s.reverse.store(e->getBoolAttribute("reverse", false));
+        s.keepLength.store(e->getBoolAttribute("keepLength", true));
         s.oneShot.store(e->getBoolAttribute("oneShot", false));
         s.muted.store(e->getBoolAttribute("muted", false));
         s.soloed.store(e->getBoolAttribute("soloed", false));

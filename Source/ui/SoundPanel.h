@@ -57,7 +57,7 @@ private:
 
     Processor& processor;
     Sounds& sounds;
-    bool folded = false, enlarged = false, low = false, empty = true, belowMixer = false, missing = false, looping = false;
+    bool folded = false, enlarged = false, low = false, empty = true, belowMixer = false, missing = false, looping = false, shifting = false;
     int listening = -1;
     bool listenKeyDown = false;
     juce::String name, number, waveName;
@@ -76,7 +76,7 @@ private:
     SoundValue lowKey, highKey, root, lowVelocity, highVelocity;
     SoundValue level, pan, pitch, velocity;
     Waveform waveform;
-    FlatButton reverse { "Reverse" }, snap { "Snap to zero" }, enlarge { "Enlarge the waveform", FlatButton::Style::plain, FlatButton::Icon::enlarge };
+    FlatButton reverse { "Reverse" }, keepLength { "Keep length" }, snap { "Snap to zero" }, enlarge { "Enlarge the waveform", FlatButton::Style::plain, FlatButton::Icon::enlarge };
     SoundValue start, end, loopStart, loopEnd, crossfade;
     EnvelopeGraph envelope;
     SoundValue attack, decay, sustain, release;

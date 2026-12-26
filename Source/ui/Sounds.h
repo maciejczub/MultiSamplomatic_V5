@@ -89,6 +89,8 @@ public:
     void clearMutes() { clear(&Processor::Slot::muted); }
     bool allReversed(const SlotSet& targets) const;
     void setReversed(bool reversed, const SlotSet& targets) { write(targets & all(), &Processor::Slot::reverse, reversed); }
+    bool allKeepLength(const SlotSet& targets) const;
+    void setKeepLength(bool keep, const SlotSet& targets) { write(targets & all(), &Processor::Slot::keepLength, keep); }
     void clearSolos() { clear(&Processor::Slot::soloed); }
 
     // Each sound has its own filter, or all sounds share one. Then every function below that takes a sound

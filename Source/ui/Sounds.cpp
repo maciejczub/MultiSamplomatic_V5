@@ -381,6 +381,12 @@ bool Sounds::allReversed(const SlotSet& targets) const
     return targets.any();
 }
 
+bool Sounds::allKeepLength(const SlotSet& targets) const
+{
+    for (int i = 0; i < Processor::numSlots; ++i) if (targets[(size_t)i] && !processor.getSlot(i).keepLength.load()) return false;
+    return targets.any();
+}
+
 double Sounds::seconds(int slot) const
 {
     if (slot < 0 || slot >= Processor::numSlots) return 0.0;

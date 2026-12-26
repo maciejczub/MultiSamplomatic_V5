@@ -41,6 +41,7 @@ public:
         // MSVC's library and must therefore never be used while rendering.
         std::shared_ptr<const SampleData> sample;
         std::atomic<bool> reverse { false };
+        std::atomic<bool> keepLength { true }; // when transposed in a pitch shift mode
         std::atomic<bool> oneShot { false };
         std::atomic<bool> muted { false }, soloed { false };
         std::atomic<int> chokeGroup { 0 };
@@ -284,7 +285,7 @@ private:
     struct SlotSnapshot
     {
         std::shared_ptr<const SampleData> sample;
-        bool assigned = false, reverse = false, filterEnabled = false, oneShot = false, loop = false;
+        bool assigned = false, reverse = false, keepLength = true, filterEnabled = false, oneShot = false, loop = false;
         bool muted = false, soloed = false;
         int chokeGroup = 0;
         int rrGroup = 0;

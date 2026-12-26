@@ -33,6 +33,7 @@ Final package smoke test pending. Use project copies and retain Alpha 8 as fallb
 - [ ] Verify choke, all RR modes, mute/solo and audition.
 - [ ] Verify all four filter types and anti-click behaviour.
 - [ ] Verify PITCH MODE: length kept when transposing, loops, reverse, pitch bend, undo/redo, project and kit recall; Classic unchanged.
+- [ ] In a REAPER pitch mode, turn Keep length off for one of two sounds and play both transposed; verify that only this one changes its length, also after saving and reopening the project, and that the switch is hidden in Classic.
 - [ ] Verify Same as REAPER project: follows Project Settings changes, including with several project tabs open.
 - [ ] Open a project saved with a REAPER pitch mode in another host; verify Classic playback and that the choice is retained.
 - [ ] Play fast chords live with a small buffer in Classic and in a REAPER pitch mode; verify no crackles or hanging notes, then compare with an offline render.

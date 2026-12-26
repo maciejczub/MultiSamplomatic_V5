@@ -7,6 +7,7 @@
 - New and opened kits can be undone, and missing files are searched for in a whole folder at once.
 - Global PITCH MODE: in REAPER, notes can be transposed with REAPER's own pitch shifters (élastique, SoundTouch, Rubber Band and others), keeping the original sample length. Classic resampling remains the default and is unchanged.
 - PITCH MODE can also follow the REAPER project's default pitch shift mode, including later changes to it.
+- **Keep length** can be turned off for single sounds. They are then resampled without a pitch shifter, which needs much less CPU.
 - The mode is saved with projects and kits and supports undo/redo. Existing automation parameters are unchanged.
 - Much lower CPU use, especially with several instances: they no longer block each other when REAPER processes tracks in parallel. The sound of Classic mode is unchanged.
 - In live playback, starting transposed notes in a REAPER pitch mode no longer causes CPU spikes or memory allocation; see Live playback in the feature guide.
