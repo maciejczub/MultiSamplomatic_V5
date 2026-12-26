@@ -16,6 +16,7 @@ namespace
         { 0, 1, 0 }, { 0, 1, 1 }, { 0, 1, 0 }, { 0, 1, 1 },
         { 0, 24, 1 }, { 1, 64, 64, Scale::linear, true }, { 1, Processor::numOutputs, 1, Scale::linear, true },
         { 0, 16, 0, Scale::linear, true }, { 0, 16, 0, Scale::linear, true },
+        { 0.001, 5, 0.005, Scale::power }, { 0.02, 5, 0.2, Scale::power }, { 0, 1, 0 }, { 0.02, 10, 0.2, Scale::power }, { -8, 8, 0 }, { 0, 1, 0 },
         { 0, 127, 0, Scale::linear, true }, { 0, 127, 127, Scale::linear, true }, { 0, 127, 60, Scale::linear, true },
         { 1, 127, 1, Scale::linear, true }, { 1, 127, 127, Scale::linear, true }
     };
@@ -27,6 +28,7 @@ namespace
     double snapped(Value v, double x, bool fine)
     {
         if (v == Value::pitch) return fine ? std::round(x * 100.0) / 100.0 : std::round(x); // cents or semitones
+        if (v == Value::filterAmount) return fine ? std::round(x * 100.0) / 100.0 : std::round(x * 10.0) / 10.0;
         if (fine) return x;
         if (v == Value::level && std::abs(x - 1.0) < 0.012) return 1.0;
         if (v == Value::pan && std::abs(x) < 0.02) return 0.0;
@@ -227,6 +229,12 @@ double Sounds::get(int slot, Value v) const
             case Value::output:       return s.output.load() + 1;
             case Value::choke:        return s.chokeGroup.load();
             case Value::robin:        return s.rrGroup.load();
+            case Value::filterAttack:   return s.filterAttack.load();
+            case Value::filterDecay:    return s.filterDecay.load();
+            case Value::filterSustain:  return s.filterSustain.load();
+            case Value::filterRelease:  return s.filterRelease.load();
+            case Value::filterAmount:   return s.filterEnvAmount.load();
+            case Value::filterVelocity: return s.filterEnvVelocity.load();
             case Value::lowKey:       return s.lowKey.load();
             case Value::highKey:      return s.highKey.load();
             case Value::root:         return s.midiNote.load();
@@ -271,6 +279,12 @@ void Sounds::write(int slot, Value v, double x)
         case Value::output:       s.output.store(n - 1); break;
         case Value::choke:        s.chokeGroup.store(n); break;
         case Value::robin:        s.rrGroup.store(n); break;
+        case Value::filterAttack:   s.filterAttack.store((float)x); break;
+        case Value::filterDecay:    s.filterDecay.store((float)x); break;
+        case Value::filterSustain:  s.filterSustain.store((float)x); break;
+        case Value::filterRelease:  s.filterRelease.store((float)x); break;
+        case Value::filterAmount:   s.filterEnvAmount.store((float)x); break;
+        case Value::filterVelocity: s.filterEnvVelocity.store((float)x); break;
         // The other end of a zone and its root give way, so that a zone is never inside out.
         case Value::lowKey:       s.highKey.store(juce::jmax(n, s.highKey.load())); s.midiNote.store(juce::jmax(n, s.midiNote.load())); s.lowKey.store(n); break;
         case Value::highKey:      s.lowKey.store(juce::jmin(n, s.lowKey.load())); s.midiNote.store(juce::jmin(n, s.midiNote.load())); s.highKey.store(n); break;

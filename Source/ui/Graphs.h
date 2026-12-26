@@ -46,11 +46,13 @@ private:
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(Graph)
 };
 
-// Level over time: up during the attack, down to the sustain level, and to silence after the key is released.
+// The level, or how far the cutoff is moved, over time: up during the attack, down to the sustain level,
+// and to nothing after the key is released.
 class EnvelopeGraph final : public Graph
 {
 public:
-    explicit EnvelopeGraph(Sounds&);
+    enum class Kind { level, cutoff };
+    EnvelopeGraph(Sounds&, Kind);
     void update(); // call regularly: repaints only after a change
     void paint(juce::Graphics&) override;
 private:
@@ -59,7 +61,10 @@ private:
     Grip gripAt(juce::Point<float>) const override;
     juce::Point<float> travelOf(Grip) const override;
     juce::String hintFor(Grip) const override;
+    const Kind kind;
+    const std::array<Value, 4> parts; // attack, decay, sustain, release
     std::array<double, 4> look {}; // along the knobs
+    bool inUse = true; // it does something
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(EnvelopeGraph)
 };
 

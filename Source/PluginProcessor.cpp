@@ -240,6 +240,9 @@ MultiSamplomaticAudioProcessor::UndoSnapshot MultiSamplomaticAudioProcessor::mak
         dest.cutoffCC = source.cutoffCC.load(); dest.resonanceCC = source.resonanceCC.load();
         dest.filterEnabled = source.filterEnabled.load(); dest.filterCutoff = source.filterCutoff.load();
         dest.filterResonance = source.filterResonance.load(); dest.filterType = source.filterType.load();
+        dest.filterEnvAmount = source.filterEnvAmount.load(); dest.filterEnvVelocity = source.filterEnvVelocity.load();
+        dest.filterAttack = source.filterAttack.load(); dest.filterDecay = source.filterDecay.load();
+        dest.filterSustain = source.filterSustain.load(); dest.filterRelease = source.filterRelease.load();
         dest.polyphony = source.polyphony.load();
     }
     return state;
@@ -297,6 +300,9 @@ void MultiSamplomaticAudioProcessor::restoreUndoSnapshot(const UndoSnapshot& sta
         dest.cutoffCC.store(source.cutoffCC); dest.resonanceCC.store(source.resonanceCC);
         dest.filterEnabled.store(source.filterEnabled); dest.filterCutoff.store(source.filterCutoff);
         dest.filterResonance.store(source.filterResonance); dest.filterType.store(source.filterType);
+        dest.filterEnvAmount.store(source.filterEnvAmount); dest.filterEnvVelocity.store(source.filterEnvVelocity);
+        dest.filterAttack.store(source.filterAttack); dest.filterDecay.store(source.filterDecay);
+        dest.filterSustain.store(source.filterSustain); dest.filterRelease.store(source.filterRelease);
         dest.polyphony.store(source.polyphony);
     }
     globalCutoffRange.store(state.globalCutoffRange); globalResonanceRange.store(state.globalResonanceRange);
@@ -719,6 +725,8 @@ void MultiSamplomaticAudioProcessor::clearSample(int index)
     slot.filterCutoff.store(12000.0f);
     slot.filterResonance.store(0.707f);
     slot.filterType.store(0);
+    slot.filterEnvAmount.store(0.0f); slot.filterEnvVelocity.store(0.0f);
+    slot.filterAttack.store(0.005f); slot.filterDecay.store(0.2f); slot.filterSustain.store(0.0f); slot.filterRelease.store(0.2f);
 }
 
 bool MultiSamplomaticAudioProcessor::isSampleMissing(int i) const
@@ -1404,20 +1412,47 @@ MultiSamplomaticAudioProcessor::PlaybackRegion MultiSamplomaticAudioProcessor::p
     return region;
 }
 
-void MultiSamplomaticAudioProcessor::updateVoiceFilter(Voice& voice, int filterType, float targetCutoff, float targetQ)
+// In straight lines, like the envelope of the level. The cutoff follows it in octaves.
+void MultiSamplomaticAudioProcessor::advanceFilterEnvelope(Voice& voice, const Slot& slot, int frames) const
+{
+    const auto stepOver = [&](const std::atomic<float>& seconds) { return (float)frames / (juce::jmax(0.001f, seconds.load()) * (float)currentSampleRate); };
+    float& level = voice.filterEnvelope;
+    if (voice.stage == 4)
+    {
+        if (voice.filterReleaseStep < 0.0f) voice.filterReleaseStep = level * stepOver(slot.filterRelease);
+        level = juce::jmax(0.0f, level - voice.filterReleaseStep);
+    }
+    else if (!voice.filterAttackDone)
+    {
+        level = juce::jmin(1.0f, level + stepOver(slot.filterAttack));
+        voice.filterAttackDone = level >= 1.0f;
+    }
+    else // also follows a sustain level that is changed while the note is held
+    {
+        const float sustain = slot.filterSustain.load(), step = juce::jmax(0.01f, 1.0f - sustain) * stepOver(slot.filterDecay);
+        level = level > sustain ? juce::jmax(sustain, level - step) : juce::jmin(sustain, level + step);
+    }
+}
+
+void MultiSamplomaticAudioProcessor::updateVoiceFilter(Voice& voice, int filterType, float targetCutoff, float targetQ, float envelopeOctaves)
 {
     float cutoff = voice.cachedCutoff, resonance = voice.cachedResonance;
     if (cutoff < 0.0f || voice.cachedFilterType != filterType) { cutoff = targetCutoff; resonance = targetQ; }
     else if (++voice.filterTick >= 16) {
         voice.filterTick = 0;
+        if (envelopeOctaves != 0.0f) advanceFilterEnvelope(voice, slots[(size_t)voice.slot], 16);
         const float a = 1.0f - std::exp(-16.0f / (0.015f * (float)currentSampleRate));
         cutoff += a * (targetCutoff - cutoff); resonance += a * (targetQ - resonance);
         if (std::abs(cutoff - targetCutoff) < 0.1f) cutoff = targetCutoff;
         if (std::abs(resonance - targetQ) < 0.0001f) resonance = targetQ;
     }
-    if (voice.cachedCutoff != cutoff || voice.cachedResonance != resonance || voice.cachedFilterType != filterType)
+    else return;
+    const float applied = envelopeOctaves == 0.0f ? cutoff
+        : juce::jlimit(20.0f, (float)(currentSampleRate * 0.45), cutoff * std::exp2(envelopeOctaves * voice.filterEnvelope));
+    voice.cachedCutoff = cutoff;
+    if (voice.appliedCutoff != applied || voice.cachedResonance != resonance || voice.cachedFilterType != filterType)
     {
-        const double w = juce::MathConstants<double>::twoPi * cutoff / currentSampleRate;
+        const double w = juce::MathConstants<double>::twoPi * applied / currentSampleRate;
         const double cs = std::cos(w), sn = std::sin(w);
         const double alpha = sn / (2.0 * resonance);
         const double a0 = 1.0 + alpha;
@@ -1447,7 +1482,7 @@ void MultiSamplomaticAudioProcessor::updateVoiceFilter(Voice& voice, int filterT
         }
         voice.a1 = (float)(-2.0 * cs / a0);
         voice.a2 = (float)((1.0 - alpha) / a0);
-        voice.cachedCutoff = cutoff; voice.cachedResonance = resonance; voice.cachedFilterType = filterType;
+        voice.appliedCutoff = applied; voice.cachedResonance = resonance; voice.cachedFilterType = filterType;
     }
 }
 
@@ -1511,6 +1546,7 @@ void MultiSamplomaticAudioProcessor::renderChunk(juce::AudioBuffer<float>& buffe
         const int filterType = useGlobalFilter ? globalFilterType.load() : slot.filterType.load();
         const float targetCutoff = juce::jlimit(20.0f, (float)(currentSampleRate * 0.45), useGlobalFilter ? globalFilterCutoff.load() : slot.filterCutoff.load());
         const float targetQ = juce::jlimit(0.1f, 10.0f, useGlobalFilter ? globalFilterResonance.load() : slot.filterResonance.load());
+        const float envelopeOctaves = slot.filterEnvAmount.load() * (1.0f - slot.filterEnvVelocity.load() * (1.0f - voice.velocity));
         const double step = std::abs(voice.increment);
         const double fadeFrames = region.looping || step <= 0.0 ? 0.0
             : std::min(std::ceil(0.003 * currentSampleRate), std::floor((region.last - region.first) / step * 0.5));
@@ -1587,7 +1623,7 @@ void MultiSamplomaticAudioProcessor::renderChunk(juce::AudioBuffer<float>& buffe
             }
             if (filterOn)
             {
-                updateVoiceFilter(voice, filterType, targetCutoff, targetQ);
+                updateVoiceFilter(voice, filterType, targetCutoff, targetQ, envelopeOctaves);
                 const float filteredL = voice.b0 * l + voice.z1L;
                 voice.z1L = voice.b1 * l - voice.a1 * filteredL + voice.z2L;
                 voice.z2L = voice.b2 * l - voice.a2 * filteredL;
@@ -1841,6 +1877,9 @@ juce::XmlElement MultiSamplomaticAudioProcessor::createStateXml() const
         e->setAttribute("filterCutoff", s.filterCutoff.load());
         e->setAttribute("filterResonance", s.filterResonance.load());
         e->setAttribute("filterType", s.filterType.load());
+        e->setAttribute("filterEnvAmount", s.filterEnvAmount.load()); e->setAttribute("filterEnvVelocity", s.filterEnvVelocity.load());
+        e->setAttribute("filterAttack", s.filterAttack.load()); e->setAttribute("filterDecay", s.filterDecay.load());
+        e->setAttribute("filterSustain", s.filterSustain.load()); e->setAttribute("filterRelease", s.filterRelease.load());
         e->setAttribute("polyphony", s.polyphony.load());
     }
     xml.setAttribute("globalCutoffRange", globalCutoffRange.load()); xml.setAttribute("globalResonanceRange", globalResonanceRange.load());
@@ -2113,6 +2152,11 @@ void MultiSamplomaticAudioProcessor::setStateInformation(const void* data, int s
         s.filterCutoff.store((float)e->getDoubleAttribute("filterCutoff", 12000.0));
         s.filterResonance.store((float)e->getDoubleAttribute("filterResonance", 0.707));
         s.filterType.store(juce::jlimit(0, 3, e->getIntAttribute("filterType", 0)));
+        const auto readEnvelope = [&](std::atomic<float>& value, const char* key, double low, double high, double fallback)
+        { const double v = e->getDoubleAttribute(key, fallback); value.store((float)(std::isfinite(v) ? juce::jlimit(low, high, v) : fallback)); };
+        readEnvelope(s.filterEnvAmount, "filterEnvAmount", -8.0, 8.0, 0.0); readEnvelope(s.filterEnvVelocity, "filterEnvVelocity", 0.0, 1.0, 0.0);
+        readEnvelope(s.filterAttack, "filterAttack", 0.001, 5.0, 0.005); readEnvelope(s.filterDecay, "filterDecay", 0.02, 5.0, 0.2);
+        readEnvelope(s.filterSustain, "filterSustain", 0.0, 1.0, 0.0); readEnvelope(s.filterRelease, "filterRelease", 0.02, 10.0, 0.2);
         s.polyphony.store(juce::jlimit(1, 64, (int)e->getIntAttribute("polyphony", 64)));
         const juce::File f(e->getStringAttribute("path"));
         const auto path = e->getStringAttribute("path");

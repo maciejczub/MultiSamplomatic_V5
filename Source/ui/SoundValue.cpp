@@ -57,8 +57,9 @@ int SoundValue::idealWidth() const
 {
     if (width > 0) return width; // measuring text is slow, and this is asked at every refresh
     // These change their length with every step of a drag; the values next to them should not move along.
-    const char* const usual = isPosition(value) ? "888.8 ms" : value == Value::cutoff ? "8.88 kHz" : value == Value::resonance ? "8.88" : value == Value::sustain ? "88 %"
-                              : value == Value::attack || value == Value::decay || value == Value::release ? "888 ms" : "";
+    const char* const usual = isPosition(value) ? "888.8 ms" : value == Value::cutoff ? "8.88 kHz" : value == Value::resonance ? "8.88" : value == Value::sustain || value == Value::filterSustain || value == Value::filterVelocity ? "88 %"
+                              : value == Value::attack || value == Value::decay || value == Value::release || value == Value::filterAttack || value == Value::filterDecay || value == Value::filterRelease ? "888 ms"
+                              : value == Value::filterAmount ? "+8.8 oct" : "";
     const float text = juce::jmax(textWidth(look.text, textSize), textWidth(usual, textSize));
     return width = (int)std::ceil((label.isEmpty() ? 0.0f : textWidth(label, labelSize) + 2.0f) + text) + 9;
 }

@@ -19,6 +19,8 @@ enum class Value
     attack, decay, sustain, release, cutoff, resonance, crossfade,
     start, end, loopStart, loopEnd, // positions in the file, 0..1, also for a reversed sound
     bend, voices, output, choke, robin, // output counts from 1, group 0 = off
+    filterAttack, filterDecay, filterSustain, filterRelease, // the envelope of the cutoff
+    filterAmount, filterVelocity,  // in octaves, and how much softer notes reduce it
     lowKey, highKey, root, lowVelocity, highVelocity,
     count
 };

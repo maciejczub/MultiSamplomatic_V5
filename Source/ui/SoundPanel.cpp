@@ -21,6 +21,7 @@ template <typename F> void SoundPanel::forEachValue(F&& f)
 {
     for (auto* v : { &lowKey, &highKey, &root, &lowVelocity, &highVelocity, &level, &pan, &pitch, &velocity,
                      &start, &end, &loopStart, &loopEnd, &crossfade, &attack, &decay, &sustain, &release, &cutoff, &resonance,
+                     &filterAmount, &filterVelocity, &filterAttack, &filterDecay, &filterSustain, &filterRelease,
                      &output, &choke, &robin, &voices, &bend }) f(*v);
 }
 template <typename F> void SoundPanel::forEachValue(F&& f) const { const_cast<SoundPanel*>(this)->forEachValue([&](const SoundValue& v) { f(v); }); }
@@ -35,9 +36,12 @@ SoundPanel::SoundPanel(Processor& p, Sounds& s) : processor(p), sounds(s),
     start(s, Value::start, SoundValue::Style::text, "Start"), end(s, Value::end, SoundValue::Style::text, "End"),
     loopStart(s, Value::loopStart, SoundValue::Style::text, "Loop"), loopEnd(s, Value::loopEnd, SoundValue::Style::text, juce::String::charToString(0x2013)),
     crossfade(s, Value::crossfade, SoundValue::Style::text, "Crossfade"),
-    envelope(s),
+    envelope(s, EnvelopeGraph::Kind::level), cutoffEnvelope(s, EnvelopeGraph::Kind::cutoff),
     attack(s, Value::attack, SoundValue::Style::text, "Attack"), decay(s, Value::decay, SoundValue::Style::text, "Decay"),
     sustain(s, Value::sustain, SoundValue::Style::text, "Sustain"), release(s, Value::release, SoundValue::Style::text, "Release"),
+    filterAmount(s, Value::filterAmount, SoundValue::Style::text, "Amount"), filterVelocity(s, Value::filterVelocity, SoundValue::Style::text, "Velocity"),
+    filterAttack(s, Value::filterAttack, SoundValue::Style::text, "Attack"), filterDecay(s, Value::filterDecay, SoundValue::Style::text, "Decay"),
+    filterSustain(s, Value::filterSustain, SoundValue::Style::text, "Sustain"), filterRelease(s, Value::filterRelease, SoundValue::Style::text, "Release"),
     filter(p, s),
     cutoff(s, Value::cutoff, SoundValue::Style::text, "Cutoff"), resonance(s, Value::resonance, SoundValue::Style::text, "Resonance"),
     cutoffController(p, s, Value::cutoff), resonanceController(p, s, Value::resonance),
@@ -70,6 +74,12 @@ SoundPanel::SoundPanel(Processor& p, Sounds& s) : processor(p), sounds(s),
     decay.setTooltip("Time to fall to the sustain level" + how);
     sustain.setTooltip("Level while the key stays down" + how);
     release.setTooltip("Time to fade after the key" + how);
+    filterAmount.setTooltip("How far the envelope moves the cutoff, in octaves. Below zero it closes. Works while the filter is on" + how);
+    filterVelocity.setTooltip("How much softer notes move the cutoff less. At 0 % all notes move it the same" + how);
+    filterAttack.setTooltip("Time to reach the full amount" + how);
+    filterDecay.setTooltip("Time to fall to the sustain level" + how);
+    filterSustain.setTooltip("Part of the amount that stays while the key is down" + how);
+    filterRelease.setTooltip("Time to return to the cutoff after the key" + how);
     cutoff.setTooltip("Shift is fine, Ctrl-click resets, double-click types, right-click for MIDI");
     resonance.setTooltip("Peak at the cutoff. Shift is fine, Ctrl-click resets, double-click types, right-click for MIDI");
     filterPower.setTooltip("Filter on or off");
@@ -105,7 +115,12 @@ SoundPanel::SoundPanel(Processor& p, Sounds& s) : processor(p), sounds(s),
     solo.onClick = [this] { if (juce::ModifierKeys::currentModifiers.isShiftDown()) sounds.clearSolos(); else sounds.toggleSolo(sounds.focused()); changed(); };
     waveform.onChange = [this] { changed(); };
     addChildComponent(waveform);
-    for (auto* g : std::initializer_list<Graph*> { &envelope, &filter }) { g->onChange = [this] { changed(); }; addChildComponent(g); }
+    levelTab.setButtonText("Level"); cutoffTab.setButtonText("Cutoff");
+    levelTab.setTooltip("The envelope of the level"); cutoffTab.setTooltip("The envelope that moves the cutoff of the filter");
+    levelTab.onClick = [this] { showEnvelope(false); }; cutoffTab.onClick = [this] { showEnvelope(true); };
+    levelTab.setToggleState(true, juce::dontSendNotification);
+    for (auto* b : { &levelTab, &cutoffTab }) { b->setCompact(); addChildComponent(b); }
+    for (auto* g : std::initializer_list<Graph*> { &envelope, &cutoffEnvelope, &filter }) { g->onChange = [this] { changed(); }; addChildComponent(g); }
     filter.onRightClick = [this]
     {
         juce::PopupMenu menu;
@@ -215,7 +230,7 @@ bool SoundPanel::isTyping() const { bool typing = false; forEachValue([&](const 
 bool SoundPanel::cancelGesture()
 {
     bool done = waveform.cancel();
-    for (auto* g : std::initializer_list<Graph*> { &envelope, &filter }) done = g->cancel() || done;
+    for (auto* g : std::initializer_list<Graph*> { &envelope, &cutoffEnvelope, &filter }) done = g->cancel() || done;
     for (auto* c : { &cutoffController, &resonanceController }) done = c->stopLearning() || done;
     forEachValue([&](SoundValue& v) { done = v.cancel() || done; });
     if (!done && enlarged) { setEnlarged(false); return true; }
@@ -240,6 +255,7 @@ std::optional<Value> SoundPanel::valueInUse(bool pointingCounts)
     if (used != nullptr && one && isFilter(used->value)) { shownValue.reset(); return {}; }
     if (under != nullptr && one && isFilter(under->value)) under = nullptr;
     auto usedValue = used != nullptr ? std::optional(used->value) : envelope.valueInUse();
+    if (!usedValue) usedValue = cutoffEnvelope.valueInUse();
     if (!usedValue && !one) usedValue = filter.valueInUse();
     if (usedValue) { shownValue = *usedValue; shownUntil = time + stayAfterChange; }
     else if (pointingCounts && under != nullptr && (shownValue || time - pointedSince >= pointingDelay))
@@ -316,7 +332,7 @@ void SoundPanel::update()
             sameType = sameType && sounds.filterType(i) == sounds.filterType(focus);
         }
         filterPower.setToggleState(allFiltered, juce::dontSendNotification);
-        for (juce::Component* c : std::initializer_list<juce::Component*> { &cutoff, &resonance }) c->setAlpha(allFiltered ? 1.0f : 0.65f);
+        for (juce::Component* c : std::initializer_list<juce::Component*> { &cutoff, &resonance, &filterAmount, &filterVelocity, &filterAttack, &filterDecay, &filterSustain, &filterRelease }) c->setAlpha(allFiltered ? 1.0f : 0.65f);
         filterType.setButtonText(sameType ? filterTypes[sounds.filterType(focus)] : "Mixed");
         filterScope.setButtonText(sounds.sharedFilter() ? "All sounds" : one ? "This sound" : "Each sound");
         filterScope.setToggleState(sounds.sharedFilter(), juce::dontSendNotification);
@@ -336,7 +352,7 @@ void SoundPanel::update()
     if (listening >= 0 && listening != focus) listen(false);
     if (nowEmpty && enlarged) setEnlarged(false);
     if (waveform.isVisible()) waveform.update();
-    envelope.update(); filter.update();
+    envelope.update(); cutoffEnvelope.update(); filter.update();
 
     unsigned int width = 0;
     forEachValue([&](SoundValue& v) { v.update(); width = width * 31u + (unsigned int)v.idealWidth(); });
@@ -355,6 +371,16 @@ void SoundPanel::show(Part p)
 {
     part = p;
     for (size_t i = 0; i < tabs.size(); ++i) tabs[i]->setToggleState((size_t)p == i, juce::dontSendNotification);
+    resized();
+    update();
+    repaint();
+}
+
+void SoundPanel::showEnvelope(bool ofCutoff)
+{
+    showsCutoff = ofCutoff;
+    levelTab.setToggleState(!ofCutoff, juce::dontSendNotification);
+    cutoffTab.setToggleState(ofCutoff, juce::dontSendNotification);
     resized();
     update();
     repaint();
@@ -388,7 +414,7 @@ void SoundPanel::placeValues(juce::Rectangle<int>& area, const Rows& rows)
         if (auto* v = dynamic_cast<SoundValue*>(c)) return v->idealWidth();
         return dynamic_cast<FlatButton*>(c)->idealWidth();
     };
-    const auto after = [this](juce::Component* c) { return c == &loopStart ? 3 : c == &cutoff || c == &resonance ? 2 : 10; };
+    const auto after = [this](juce::Component* c) { return c == &loopStart || c == &filterAmount ? 3 : c == &cutoff || c == &resonance ? 2 : 10; };
     int total = 0;
     for (const auto& row : rows) for (auto* c : row) if (c->isVisible()) total += widthOf(c) + after(c);
     const bool oneLine = total - 10 <= area.getWidth() + 2;
@@ -427,9 +453,13 @@ void SoundPanel::placeSample(juce::Rectangle<int> area)
 
 void SoundPanel::placeEnvelope(juce::Rectangle<int> area)
 {
-    header(Part::envelope, area);
-    placeValues(area, { { &attack, &decay }, { &sustain, &release } });
-    envelope.setBounds(area);
+    auto top = header(Part::envelope, area);
+    envelopesArea = top.removeFromRight(levelTab.idealWidth() + cutoffTab.idealWidth() + 4).withSizeKeepingCentre(levelTab.idealWidth() + cutoffTab.idealWidth() + 4, 24);
+    auto inner = envelopesArea.reduced(2);
+    levelTab.setBounds(inner.removeFromLeft(levelTab.idealWidth())); cutoffTab.setBounds(inner);
+    if (showsCutoff) placeValues(area, { { &filterAmount, &filterVelocity }, { &filterAttack, &filterDecay }, { &filterSustain, &filterRelease } });
+    else placeValues(area, { { &attack, &decay }, { &sustain, &release } });
+    (showsCutoff ? cutoffEnvelope : envelope).setBounds(area);
 }
 
 void SoundPanel::placeFilter(juce::Rectangle<int> area)
@@ -451,7 +481,7 @@ void SoundPanel::resized()
     // Enlarged, the waveform keeps most of the height; the other parts need a row of their own below it.
     layout = enlarged ? (area.getWidth() >= 860 && getHeight() >= 480 ? Layout::allParts : Layout::sampleOnly)
                       : area.getWidth() >= 968 ? Layout::allParts : Layout::tabs;
-    titles = {}; tabsArea = waveNameArea = {};
+    titles = {}; tabsArea = envelopesArea = waveNameArea = {};
     const auto show = [](juce::Component& c, bool visible) { c.setVisible(visible); };
     const auto place = [](juce::Rectangle<int>& row, juce::Component& c, int width, int height, bool fromRight = false)
     {
@@ -466,7 +496,9 @@ void SoundPanel::resized()
     for (juce::Component* c : std::initializer_list<juce::Component*> { &waveform, &reverse, &snap, &enlarge, &start, &end }) show(*c, sample);
     show(keepLength, sample && shifting); // Classic never keeps it
     for (auto* v : { &loopStart, &loopEnd, &crossfade }) show(*v, sample && looping);
-    for (juce::Component* c : std::initializer_list<juce::Component*> { &envelope, &attack, &decay, &sustain, &release }) show(*c, shape);
+    for (juce::Component* c : std::initializer_list<juce::Component*> { &envelope, &attack, &decay, &sustain, &release }) show(*c, shape && !showsCutoff);
+    for (juce::Component* c : std::initializer_list<juce::Component*> { &cutoffEnvelope, &filterAmount, &filterVelocity, &filterAttack, &filterDecay, &filterSustain, &filterRelease }) show(*c, shape && showsCutoff);
+    for (auto* b : { &levelTab, &cutoffTab }) show(*b, shape);
     for (juce::Component* c : std::initializer_list<juce::Component*> { &filter, &cutoff, &resonance, &cutoffController, &resonanceController, &filterPower, &filterType, &filterScope }) show(*c, tone);
     for (auto* b : tabs) show(*b, filled && layout == Layout::tabs);
     for (auto* b : modes) show(*b, !empty && open);
@@ -576,7 +608,8 @@ void SoundPanel::paint(juce::Graphics& g)
     g.drawText(shortened(waveName, (float)waveNameArea.getWidth(), 13.0f), waveNameArea, juce::Justification::centredLeft, false);
     g.setColour(colours::text); g.setFont(font(13.0f, true));
     for (size_t i = 0; i < titles.size(); ++i) g.drawText(partNames[i], titles[i], juce::Justification::centredLeft, false);
-    if (!tabsArea.isEmpty()) { g.setColour(colours::well); g.fillRoundedRectangle(tabsArea.toFloat(), 6.0f); }
+    g.setColour(colours::well);
+    for (const auto& tabbed : { tabsArea, envelopesArea }) if (!tabbed.isEmpty()) g.fillRoundedRectangle(tabbed.toFloat(), 6.0f);
     g.setColour(colours::line);
     g.fillRect(margin, modesArea.getY() - 5, getWidth() - 2 * margin, 1);
     g.setColour(colours::well);
