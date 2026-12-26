@@ -259,7 +259,6 @@ private:
         int shifterLag = 0;     // frames played since priming began
         double directPosition = 0.0; // position of the resampled signal
         bool playedDirect = false;
-        bool interpolated = false; // resampled in place of a pitch shifter
         float shiftMix = 0.0f;  // 0 resampled, 1 pitch shifter
     };
 
@@ -290,6 +289,14 @@ private:
         int first = 0, last = 1, loopFirst = 0, loopLast = 1;
         double fade = 0.0;
         bool looping = false, crossfading = false, reverse = false;
+    };
+
+    static constexpr int maxChunk = 64;
+    // What one voice plays in a chunk, before its envelope, filter and level.
+    struct VoiceFrames
+    {
+        std::array<float, maxChunk> left, right;
+        std::array<double, maxChunk> position;
     };
 
     struct SlotSnapshot
@@ -357,6 +364,10 @@ private:
     void setIHostApplication(Steinberg::FUnknown* host) override;
     void updatePitchShifters();
     void applyVoiceBend(Voice& voice, double bendRatio);
+    static double followLoop(const PlaybackRegion& region, double& position);
+    static void readBetweenFrames(const SampleData& sample, const PlaybackRegion& region, double position, bool inLoop, float& left, float& right);
+    static void readFrame(const SampleData& sample, const PlaybackRegion& region, double position, double phase, float& left, float& right);
+    int readVoice(Voice& voice, const SampleData& sample, const PlaybackRegion& region, int count, VoiceFrames& frames);
     static void readSourceFrame(const SampleData& sample, const PlaybackRegion& region, double& position, double step, float& left, float& right);
     int shifterFramesFed = 0; // in the current block
     int feedPitchShifter(Voice& voice, const SampleData& sample, const PlaybackRegion& region, int maxFrames);
@@ -379,7 +390,6 @@ private:
     std::array<std::bitset<numSlots>, 17> rrPlayed {};
     std::mt19937 rrRandom { std::random_device{}() };
     void resetRRHistory();
-    static constexpr int maxChunk = 64;
     std::shared_ptr<const SampleData> readSample(const juce::File& file);
     void setSlotSample(int index, std::shared_ptr<const SampleData> sample);
     void handleMidiEvent(const juce::MidiMessageMetadata& event, bool& cancelAudition);

@@ -5,11 +5,12 @@
 - New plug-in window with three pages, in place of the old one with its Compact and Classic layouts. **Map**: a large key map for moving, resizing, copying, arranging and deleting zones, a playable keyboard, a searchable list of sounds, and the settings of one or several sounds with a waveform that shows where each voice is playing and graphs for the envelope and the filter. **Mixer**: a table with the values and groups of all sounds, above the same settings. **Live**: large status text and a button that stops all notes. The window size and the scale of text are adjustable separately.
 - Dropped files show their zones in advance and are placed by the notes, velocities and repetitions in their headers or names.
 - New and opened kits can be undone, and missing files are searched for in a whole folder at once.
-- Global PITCH MODE: in REAPER, notes can be transposed with REAPER's own pitch shifters (élastique, SoundTouch, Rubber Band and others), keeping the original sample length. Classic resampling remains the default and is unchanged.
+- Global PITCH MODE: in REAPER, notes can be transposed with REAPER's own pitch shifters (élastique, SoundTouch, Rubber Band and others), keeping the original sample length. Classic resampling remains the default.
 - PITCH MODE can also follow the REAPER project's default pitch shift mode, including later changes to it.
 - **Keep length** can be turned off for single sounds. They are then resampled without a pitch shifter, which needs much less CPU.
 - The mode is saved with projects and kits and supports undo/redo. Existing automation parameters are unchanged.
-- Much lower CPU use, especially with several instances: they no longer block each other when REAPER processes tracks in parallel. The sound of Classic mode is unchanged.
+- Much lower CPU use, especially with several instances: they no longer block each other when REAPER processes tracks in parallel.
+- Classic is much cleaner: transposed notes, and samples with another sample rate than the project, are interpolated instead of taking the nearest frame. The distortion of a transposed tone drops from about -35 dB to about -80 dB. Notes that are not transposed sound exactly as before.
 - In live playback, starting transposed notes in a REAPER pitch mode no longer causes CPU spikes or memory allocation; see Live playback in the feature guide.
 - Slots that use the same file share its audio in memory, and kits like that load faster.
 - The open editor uses far less CPU: it is repainted only when something changes.

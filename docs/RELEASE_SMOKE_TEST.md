@@ -34,7 +34,8 @@ Final package smoke test pending. Use project copies and retain Alpha 8 as fallb
 - [ ] Verify independent loops, WAV loop import and zero snap.
 - [ ] Verify choke, all RR modes, mute/solo and audition.
 - [ ] Verify all four filter types and anti-click behaviour.
-- [ ] Verify PITCH MODE: length kept when transposing, loops, reverse, pitch bend, undo/redo, project and kit recall; Classic unchanged.
+- [ ] Verify PITCH MODE: length kept when transposing, loops, reverse, pitch bend, undo/redo, project and kit recall.
+- [ ] In Classic, play bright and tonal sounds a few semitones above and below their root, held in a loop, reversed and with pitch bend; verify that they are free of grit and that loops do not click. Verify that drums at their root sound as before.
 - [ ] In a REAPER pitch mode, turn Keep length off for one of two sounds and play both transposed; verify that only this one changes its length, also after saving and reopening the project, and that the switch is hidden in Classic.
 - [ ] Verify Same as REAPER project: follows Project Settings changes, including with several project tabs open.
 - [ ] Open a project saved with a REAPER pitch mode in another host; verify Classic playback and that the choice is retained.

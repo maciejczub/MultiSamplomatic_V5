@@ -7,11 +7,82 @@
 #include <utility>
 #include <algorithm>
 #include "ui/PluginWindow.h"
-
+#if JUCE_INTEL
+ #include <emmintrin.h>
+#endif
 
 
 namespace
 {
+// Finds the value between two frames of a sample from the frames around them, with a sinc in a Kaiser window.
+// Taking the nearest frame instead would add noise that follows the sound at only about -30 dB.
+struct Interpolator
+{
+    static constexpr int taps = 12, phases = 256;
+    static constexpr double window = 7.0; // higher: less noise, but also less of the highest treble
+
+    Interpolator()
+    {
+        const auto bessel = [](double x)
+        {
+            double sum = 1.0, term = 1.0;
+            for (int k = 1; term > 1.0e-12 * sum; ++k) { term *= x * x / (4.0 * k * k); sum += term; }
+            return sum;
+        };
+        for (int phase = 0; phase <= phases; ++phase)
+        {
+            auto* row = weights.data() + phase * taps;
+            double sum = 0.0;
+            for (int i = 0; i < taps; ++i)
+            {
+                const double x = i - (taps / 2 - 1) - phase / (double)phases, edge = 2.0 * x / taps, inside = 1.0 - edge * edge;
+                const double angle = juce::MathConstants<double>::pi * x;
+                double weight = inside <= 0.0 ? 0.0 : std::sin(angle) / angle * bessel(window * std::sqrt(inside));
+                if (phase % phases == 0) weight = std::abs(x) < 0.5 ? 1.0 : 0.0; // exactly on a frame
+                row[i] = (float)weight;
+                sum += weight;
+            }
+            for (int i = 0; i < taps; ++i) row[i] = (float)(row[i] / sum);
+        }
+    }
+
+    void read(const float* sourceL, const float* sourceR, float fraction, float& left, float& right) const
+    {
+        const float place = fraction * (float)phases;
+        const int phase = juce::jmin(phases - 1, (int)place); // a fraction can be rounded up to 1
+        const float between = place - (float)phase;
+        const float* a = weights.data() + phase * taps;
+        const float* b = a + taps;
+#if JUCE_INTEL
+        const __m128 mix = _mm_set1_ps(between);
+        __m128 sumL = _mm_setzero_ps(), sumR = _mm_setzero_ps();
+        for (int i = 0; i < taps; i += 4)
+        {
+            const __m128 from = _mm_load_ps(a + i);
+            const __m128 weight = _mm_add_ps(from, _mm_mul_ps(mix, _mm_sub_ps(_mm_load_ps(b + i), from)));
+            sumL = _mm_add_ps(sumL, _mm_mul_ps(weight, _mm_loadu_ps(sourceL + i)));
+            sumR = _mm_add_ps(sumR, _mm_mul_ps(weight, _mm_loadu_ps(sourceR + i)));
+        }
+        __m128 sums = _mm_add_ps(_mm_unpacklo_ps(sumL, sumR), _mm_unpackhi_ps(sumL, sumR));
+        sums = _mm_add_ps(sums, _mm_movehl_ps(sums, sums));
+        left = _mm_cvtss_f32(sums);
+        right = _mm_cvtss_f32(_mm_shuffle_ps(sums, sums, 1));
+#else
+        left = right = 0.0f;
+        for (int i = 0; i < taps; ++i)
+        {
+            const float weight = a[i] + between * (b[i] - a[i]);
+            left += weight * sourceL[i];
+            right += weight * sourceR[i];
+        }
+#endif
+    }
+
+    static_assert(taps % 4 == 0);
+    alignas(16) std::array<float, (size_t)((phases + 1) * taps)> weights;
+};
+const Interpolator interpolator;
+
 // One shared atomic value for MIDI, host automation, state and DSP.
 // Host writes do not call back into the host or create undo entries.
 class MasterParameter final : public juce::AudioProcessorParameterWithID
@@ -952,7 +1023,7 @@ void MultiSamplomaticAudioProcessor::startVoice(int slotIndex, float velocity, i
     chosen->smoothedGain = slot.gain.load();
     chosen->smoothedPan = slot.pan.load();
     chosen->slot = slotIndex;
-    chosen->position = reverse ? last - 1.0 : first;
+    chosen->position = std::floor(reverse ? last - 1.0 : first); // on a frame, so that nothing is interpolated without a transposition
     if (slot.loop.load() && !slot.oneShot.load())
     {
         const int total = sample->audio.getNumSamples();
@@ -970,7 +1041,6 @@ void MultiSamplomaticAudioProcessor::startVoice(int slotIndex, float velocity, i
     const int noteOffset = triggeredNote >= 0 ? triggeredNote - rootKey : 0;
     chosen->baseIncrement = (sample->sourceRate / currentSampleRate) * std::pow(2.0, ((double)slot.pitch.load() + noteOffset) / 12.0);
     chosen->keepsLength = pitchShifters != nullptr && slot.keepLength.load();
-    chosen->interpolated = pitchShifters != nullptr && !chosen->keepsLength;
     chosen->directPosition = chosen->position;
     chosen->sourceStep = sample->sourceRate / currentSampleRate;
     chosen->midiChannel = juce::jlimit(1, 16, midiChannel);
@@ -1092,9 +1162,8 @@ void MultiSamplomaticAudioProcessor::applyVoiceBend(Voice& voice, double bendRat
         * (slots[(size_t)voice.slot].reverse.load() ? -1.0 : 1.0);
 }
 
-// Reads one interpolated frame at the original pitch and advances position, following
-// the same trim, loop and crossfade rules as classic playback. Silent outside the region.
-void MultiSamplomaticAudioProcessor::readSourceFrame(const SampleData& sample, const PlaybackRegion& region, double& position, double step, float& left, float& right)
+// Returns the place within the loop. It is negative in the part played before the loop, which is not repeated.
+double MultiSamplomaticAudioProcessor::followLoop(const PlaybackRegion& region, double& position)
 {
     const double length = region.loopLast - region.loopFirst;
     double phase = region.reverse ? region.loopLast - 1.0 - position : position - region.loopFirst;
@@ -1104,33 +1173,128 @@ void MultiSamplomaticAudioProcessor::readSourceFrame(const SampleData& sample, c
         phase = skip + std::fmod(phase - length, length - skip);
         position = region.reverse ? region.loopLast - 1.0 - phase : region.loopFirst + phase;
     }
-    left = right = 0.0f;
-    if (position > region.first - 1.0 && position < region.last)
+    return phase;
+}
+
+// The value of the sample between its frames. A place exactly on a frame returns that frame unchanged.
+void MultiSamplomaticAudioProcessor::readBetweenFrames(const SampleData& sample, const PlaybackRegion& region, double position, bool inLoop, float& left, float& right)
+{
+    constexpr int taps = Interpolator::taps;
+    const float* sourceL = sample.audio.getReadPointer(0);
+    const float* sourceR = sample.audio.getNumChannels() > 1 ? sample.audio.getReadPointer(1) : sourceL;
+    const int frame = (int)std::floor(position);
+    const float fraction = (float)(position - frame);
+    if (fraction == 0.0f)
     {
-        const bool inLoop = region.looping && phase >= 0.0;
-        const int low = inLoop ? region.loopFirst : region.first;
-        const int high = (inLoop ? region.loopLast : region.last) - 1;
-        const auto read = [&](int channel, double at)
-        {
-            const auto* data = sample.audio.getReadPointer(channel);
-            const int i = (int)std::floor(at);
-            const float t = (float)(at - i);
-            const auto get = [&](int index) { return data[juce::jlimit(low, high, index)]; };
-            const float a = get(i - 1), b = get(i), c = get(i + 1), d = get(i + 2);
-            return b + 0.5f * t * (c - a + t * (2.0f * a - 5.0f * b + 4.0f * c - d + t * (3.0f * (b - c) + d - a)));
-        };
-        const double incoming = phase - (length - region.fade);
-        const bool blending = inLoop && region.crossfading && incoming > 0.0;
-        const float mix = blending ? (float)juce::jlimit(0.0, 1.0, incoming / region.fade) : 0.0f;
-        const double other = region.reverse ? region.loopLast - 1.0 - incoming : region.loopFirst + incoming;
-        const auto readMixed = [&](int channel)
-        {
-            const float value = read(channel, position);
-            return blending ? value * (1.0f - mix) + read(channel, other) * mix : value;
-        };
-        left = readMixed(0);
-        right = sample.audio.getNumChannels() > 1 ? readMixed(1) : left;
+        left = sourceL[frame];
+        right = sourceR[frame];
+        return;
     }
+    const int first = frame - (taps / 2 - 1), total = sample.audio.getNumSamples();
+    // The neighbours of a frame at the edge of a loop are at its other edge. A crossfade already joins both.
+    const bool wraps = inLoop && !region.crossfading;
+    const int low = wraps ? region.loopFirst : 0, high = wraps ? region.loopLast : total;
+    if (first >= low && first + taps <= high)
+    {
+        interpolator.read(sourceL + first, sourceR + first, fraction, left, right);
+        return;
+    }
+    std::array<float, taps> aroundL {}, aroundR {}; // silence before and after the file
+    const int length = high - low;
+    for (int i = 0; i < taps; ++i)
+    {
+        int at = first + i;
+        if (wraps) at = low + ((at - low) % length + length) % length;
+        if (at < 0 || at >= total) continue;
+        aroundL[(size_t)i] = sourceL[at];
+        aroundR[(size_t)i] = sourceR[at];
+    }
+    interpolator.read(aroundL.data(), aroundR.data(), fraction, left, right);
+}
+
+void MultiSamplomaticAudioProcessor::readFrame(const SampleData& sample, const PlaybackRegion& region, double position, double phase, float& left, float& right)
+{
+    const bool inLoop = region.looping && phase >= 0.0;
+    readBetweenFrames(sample, region, position, inLoop, left, right);
+    if (!inLoop || !region.crossfading) return;
+    const double incoming = phase - (region.loopLast - region.loopFirst - region.fade);
+    if (incoming <= 0.0) return;
+    float nextL, nextR;
+    readBetweenFrames(sample, region, region.reverse ? region.loopLast - 1.0 - incoming : region.loopFirst + incoming, true, nextL, nextR);
+    const float mix = (float)juce::jmin(1.0, incoming / region.fade);
+    left = left * (1.0f - mix) + nextL * mix;
+    right = right * (1.0f - mix) + nextR * mix;
+}
+
+// Reads what a voice plays next and advances it. Returns fewer frames than asked for when the sample ends.
+int MultiSamplomaticAudioProcessor::readVoice(Voice& voice, const SampleData& sample, const PlaybackRegion& region, int count, VoiceFrames& frames)
+{
+    constexpr int before = Interpolator::taps / 2 - 1, after = Interpolator::taps / 2;
+    const int total = sample.audio.getNumSamples();
+    for (int i = 0; i < count;)
+    {
+        const double phase = followLoop(region, voice.position);
+        const bool inLoop = region.looping && phase >= 0.0;
+        // Forward voices stop at END; reverse voices stop below START. A loop has no end.
+        const int frame = (int)voice.position;
+        if ((!inLoop && (region.reverse ? frame < region.first : frame >= region.last)) || frame < 0 || frame >= total) return i;
+
+        // Far from every edge, many frames are read at once.
+        if (!voice.keepsLength)
+        {
+            int from = region.first, to = region.last;
+            if (inLoop)
+            {
+                const bool fades = region.crossfading;
+                from = region.loopFirst + (!fades ? before : region.reverse ? (int)region.fade : 0);
+                to = region.loopLast - (!fades ? after : region.reverse ? 0 : (int)region.fade);
+            }
+            else if (region.looping)
+                (region.reverse ? from : to) = region.reverse ? region.loopLast : region.loopFirst;
+            from = juce::jmax(from, before);
+            to = juce::jmin(to, total - after);
+            const double room = region.reverse ? voice.position - from : to - voice.position;
+            if (voice.position >= from && voice.position < to && room >= std::abs(voice.increment))
+            {
+                const int last = i + (int)juce::jmin((double)(count - i), room / std::abs(voice.increment));
+                const float* sourceL = sample.audio.getReadPointer(0) - before;
+                const float* sourceR = sample.audio.getReadPointer(sample.audio.getNumChannels() > 1 ? 1 : 0) - before;
+                const double step = voice.increment;
+                double position = voice.position;
+                if (position == std::floor(position) && step == std::floor(step))
+                    for (; i < last; ++i, position += step)
+                    {
+                        frames.left[(size_t)i] = sourceL[(int)position + before];
+                        frames.right[(size_t)i] = sourceR[(int)position + before];
+                        frames.position[(size_t)i] = position;
+                    }
+                else
+                    for (; i < last; ++i, position += step)
+                    {
+                        const int at = (int)position;
+                        interpolator.read(sourceL + at, sourceR + at, (float)(position - at), frames.left[(size_t)i], frames.right[(size_t)i]);
+                        frames.position[(size_t)i] = position;
+                    }
+                voice.position = position;
+                continue;
+            }
+        }
+
+        frames.position[(size_t)i] = voice.position;
+        if (voice.keepsLength) readPitchShiftedFrame(voice, sample, region, frames.left[(size_t)i], frames.right[(size_t)i]);
+        else readFrame(sample, region, voice.position, phase, frames.left[(size_t)i], frames.right[(size_t)i]);
+        voice.position += voice.increment;
+        ++i;
+    }
+    return count;
+}
+
+// Reads one frame and advances position, for sources that run apart from their voice. Silent outside the region.
+void MultiSamplomaticAudioProcessor::readSourceFrame(const SampleData& sample, const PlaybackRegion& region, double& position, double step, float& left, float& right)
+{
+    const double phase = followLoop(region, position);
+    left = right = 0.0f;
+    if (position > region.first - 1.0 && position < region.last) readFrame(sample, region, position, phase, left, right);
     position += region.reverse ? -step : step;
 }
 
@@ -1186,13 +1350,11 @@ bool MultiSamplomaticAudioProcessor::acquirePitchShifter(Voice& voice)
     return false;
 }
 
-// Continues a length-preserving voice resampled, as in Classic but with interpolation,
-// and frees its pitch shifter.
+// Continues a length-preserving voice resampled, as in Classic, and frees its pitch shifter.
 void MultiSamplomaticAudioProcessor::continueResampled(Voice& voice)
 {
     voice.position = voice.directPosition;
     voice.keepsLength = false;
-    voice.interpolated = true;
     voice.shifter = -1;
     applyVoiceBend(voice, voice.pitchRatio * voice.sourceStep / voice.baseIncrement);
 }
@@ -1438,7 +1600,7 @@ MultiSamplomaticAudioProcessor::PlaybackRegion MultiSamplomaticAudioProcessor::p
     region.loopFirst = juce::jlimit(region.first, region.last - 1, (int)(total * slot.loopStart.load()));
     region.loopLast = juce::jlimit(region.loopFirst + 1, region.last, (int)(total * slot.loopEnd.load()));
     const double length = region.loopLast - region.loopFirst;
-    region.fade = region.looping ? std::min(length * 0.5, sample.sourceRate * 0.001 * slot.loopCrossfadeMs.load()) : 0.0;
+    region.fade = region.looping ? std::floor(std::min(length * 0.5, sample.sourceRate * 0.001 * slot.loopCrossfadeMs.load())) : 0.0;
     region.crossfading = region.fade >= 1.0 && length >= 4.0;
     return region;
 }
@@ -1556,10 +1718,6 @@ void MultiSamplomaticAudioProcessor::renderChunk(juce::AudioBuffer<float>& buffe
                 || endsSoon(voice.directPosition, voice.sourceStep * voice.pitchRatio))
                 continueResampled(voice);
         }
-        const int total = sample->audio.getNumSamples();
-        const double length = region.loopLast - region.loopFirst;
-        const float* sourceL = sample->audio.getReadPointer(0);
-        const float* sourceR = sample->audio.getNumChannels() > 1 ? sample->audio.getReadPointer(1) : sourceL;
         auto output = getBusBuffer(buffer, false, juce::jlimit(0, numOutputs - 1, slot.output.load()));
         if (output.getNumChannels() < 2) continue;
         float* outL = output.getWritePointer(0) + firstFrame;
@@ -1583,24 +1741,32 @@ void MultiSamplomaticAudioProcessor::renderChunk(juce::AudioBuffer<float>& buffe
         const double fadeFrames = region.looping || step <= 0.0 ? 0.0
             : std::min(std::ceil(0.003 * currentSampleRate), std::floor((region.last - region.first) / step * 0.5));
 
-        for (int i = 0; i < numFrames && voice.active; ++i)
-        {
-            double phase = region.reverse ? region.loopLast - 1.0 - voice.position : voice.position - region.loopFirst;
-            // Negative phase is the initial attack region, not a wrap.
-            if (region.looping && phase >= length)
-            {
-                const double skip = region.crossfading ? region.fade : 0.0;
-                phase = skip + std::fmod(phase - length, length - skip);
-                voice.position = region.reverse ? region.loopLast - 1.0 - phase : region.loopFirst + phase;
-            }
-            const int pos = region.looping && phase >= 0.0 ? juce::jlimit(region.loopFirst, region.loopLast - 1, (int)voice.position) : (int)voice.position;
-            // Forward voices stop at END; reverse voices stop below START.
-            if ((!region.reverse && pos >= region.last) || (region.reverse && pos < region.first) || pos < 0 || pos >= total)
-            {
-                voice.active = false;
-                break;
-            }
+        // Most of the time the end is too far away for this fade.
+        const double left = region.reverse ? voice.position - region.first : region.last - voice.position;
+        const bool endsSoon = fadeFrames >= 2.0 && (voice.keepsLength || left < (fadeFrames + numFrames + 1.0) * step);
+        VoiceFrames frames;
+        const int available = readVoice(voice, *sample, region, numFrames, frames);
 
+        const auto channelGains = [](float gain, float voicePan)
+        {
+            const float pan = juce::jlimit(-1.0f, 1.0f, voicePan);
+            return std::pair { gain * (pan > 0.0f ? 1.0f - pan : 1.0f), gain * (pan < 0.0f ? 1.0f + pan : 1.0f) };
+        };
+        // Most of the time a note is held at its sustain level and nothing else moves either.
+        const bool steady = voice.stage == 3 && !filterOn && !endsSoon && voice.terminationRemaining == 0
+            && voice.smoothedGain + smoothing * (targetGain - voice.smoothedGain) == voice.smoothedGain
+            && voice.smoothedPan + smoothing * (targetVoicePan - voice.smoothedPan) == voice.smoothedPan;
+        if (steady)
+        {
+            const auto [leftGain, rightGain] = channelGains(voice.smoothedGain * velocityGain * voice.envelope, voice.smoothedPan);
+            for (int i = 0; i < available; ++i)
+            {
+                outL[i] += frames.left[(size_t)i] * leftGain * masterL[(size_t)i];
+                outR[i] += frames.right[(size_t)i] * rightGain * masterR[(size_t)i];
+            }
+        }
+        else for (int i = 0; i < available && voice.active; ++i)
+        {
             switch (voice.stage)
             {
                 case 1:
@@ -1621,38 +1787,8 @@ void MultiSamplomaticAudioProcessor::renderChunk(juce::AudioBuffer<float>& buffe
 
             voice.smoothedGain += smoothing * (targetGain - voice.smoothedGain);
             voice.smoothedPan += smoothing * (targetVoicePan - voice.smoothedPan);
-            const float gain = voice.smoothedGain * velocityGain * voice.envelope;
-            const float pan = juce::jlimit(-1.0f, 1.0f, voice.smoothedPan);
-            const float leftGain = gain * (pan > 0.0f ? 1.0f - pan : 1.0f);
-            const float rightGain = gain * (pan < 0.0f ? 1.0f + pan : 1.0f);
-            float l, r;
-            if (voice.keepsLength)
-                readPitchShiftedFrame(voice, *sample, region, l, r);
-            else if (voice.interpolated)
-            {
-                double position = voice.position;
-                readSourceFrame(*sample, region, position, 0.0, l, r);
-            }
-            else if (region.crossfading && phase >= 0.0)
-            {
-                const auto read = [&](const float* source, double p) {
-                    const double index = juce::jlimit((double)region.loopFirst, (double)(region.loopLast - 1), region.reverse ? region.loopLast - 1.0 - p : region.loopFirst + p);
-                    const int at = (int)index;
-                    const int next = juce::jmin(at + 1, region.loopLast - 1);
-                    const float t = (float)(index - at);
-                    return source[at] * (1.0f - t) + source[next] * t;
-                };
-                const double incoming = phase - (length - region.fade);
-                const float mix = (float)juce::jlimit(0.0, 1.0, incoming / region.fade);
-                const auto blend = [&](const float* source) { return read(source, phase) * (1.0f - mix) + read(source, std::max(0.0, incoming)) * mix; };
-                l = blend(sourceL);
-                r = sourceR != sourceL ? blend(sourceR) : l;
-            }
-            else
-            {
-                l = sourceL[pos];
-                r = sourceR[pos];
-            }
+            const auto [leftGain, rightGain] = channelGains(voice.smoothedGain * velocityGain * voice.envelope, voice.smoothedPan);
+            float l = frames.left[(size_t)i], r = frames.right[(size_t)i];
             if (filterOn)
             {
                 updateVoiceFilter(voice, filterType, targetCutoff, targetQ, envelopeOctaves);
@@ -1666,12 +1802,12 @@ void MultiSamplomaticAudioProcessor::renderChunk(juce::AudioBuffer<float>& buffe
             }
             // Apply safety fades after the filter, so its residual state is faded too.
             float safetyGain = 1.0f;
-            if (fadeFrames >= 2.0)
+            if (endsSoon)
             {
                 // Match the existing integer read boundary (truncation toward zero).
                 const double remaining = region.reverse
-                    ? std::floor((voice.position - region.first) / step) + 1.0
-                    : std::ceil((region.last - voice.position) / step);
+                    ? std::floor((frames.position[(size_t)i] - region.first) / step) + 1.0
+                    : std::ceil((region.last - frames.position[(size_t)i]) / step);
                 safetyGain = (float)juce::jlimit(0.0, 1.0, (remaining - 1.0) / (fadeFrames - 1.0));
             }
             if (voice.terminationRemaining > 0)
@@ -1681,8 +1817,8 @@ void MultiSamplomaticAudioProcessor::renderChunk(juce::AudioBuffer<float>& buffe
             }
             outL[i] += l * leftGain * masterL[(size_t)i] * safetyGain;
             outR[i] += r * rightGain * masterR[(size_t)i] * safetyGain;
-            voice.position += voice.increment;
         }
+        if (available < numFrames) voice.active = false;
         // An invalid value would otherwise stay in this voice and in the host's mixer.
         if (!std::isfinite(voice.smoothedGain + voice.smoothedPan + voice.envelope + voice.z1L + voice.z2L + voice.z1R + voice.z2R))
         {
