@@ -8,7 +8,7 @@ A multi-output sampler for working quickly with audio samples and MIDI inside RE
 
 > **This is a fork of [MultiSamplomatic V5](https://github.com/djsubject/MultiSamplomatic_V5) by Subject Audio**, based on its version 5.1.0. The two have since grown apart: the fork has its own window and a largely reworked sound engine, and is developed independently.
 >
-> Projects and kits of MultiSamplomatic V5 open in MultiSamplomatic Live, because it keeps the identity of the original plug-in. For the same reason, only one of the two can be installed at a time. Settings that only the fork has are ignored by the original. The releases and the PDF manual of the original project do not include the changes of the fork. It is tested only on Windows with REAPER.
+> Projects and kits of MultiSamplomatic V5 open in MultiSamplomatic Live, because it keeps the identity of the original plug-in. For the same reason, only one of the two can be installed at a time. Exchanging projects with V5.2.0 or later of the original has not been tested. The releases and the PDF manual of the original project do not include the changes of the fork. It is tested only on Windows with REAPER.
 
 ## Made for the stage
 
