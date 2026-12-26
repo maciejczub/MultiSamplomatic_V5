@@ -53,6 +53,8 @@ public:
         std::atomic<int> lowVelocity { 1 }, highVelocity { 127 };
         std::atomic<float> volumeVelocitySensitivity { 1.0f };
         std::atomic<bool> invertVolumeVelocity { false };
+        std::atomic<int> velocityCurve { 0 }; // 0 linear, 1 soft, 2 hard
+        std::atomic<float> startVelocity { 0.0f }; // how much of START-END the softest notes skip
         std::atomic<float> gain { 1.0f };
         std::atomic<float> pan { 0.0f };
         std::atomic<float> pitch { 0.0f }; // semitones
@@ -242,6 +244,7 @@ private:
         float velocity = 1.0f;
         float envelope = 0.0f;
         float releaseStep = 0.0f;
+        float shortestAttack = 0.001f; // seconds
         int terminationRemaining = 0, terminationTotal = 0;
         int stage = 0; // 0 off, 1 attack, 2 decay, 3 sustain, 4 release
         // Length-preserving playback: position runs at the original speed and pitchRatio
@@ -302,6 +305,8 @@ private:
         int lowVelocity = 1, highVelocity = 127;
         float volumeVelocitySensitivity = 1.0f;
         bool invertVolumeVelocity = false;
+        int velocityCurve = 0;
+        float startVelocity = 0.0f;
         float gain = 1.0f, pan = 0.0f, pitch = 0.0f, bendRange = 1.0f;
         int output = 0, midiNote = 60, lowKey = 60, highKey = 60, filterType = 0, polyphony = 64;
         float start = 0.0f, end = 1.0f, attack = 0.005f, decay = 0.080f, sustain = 0.85f, release = 0.120f;
@@ -381,6 +386,7 @@ private:
     void renderChunk(juce::AudioBuffer<float>& buffer, int firstFrame, int numFrames);
     void updateVoiceFilter(Voice& voice, int filterType, float targetCutoff, float targetQ, float envelopeOctaves);
     void advanceFilterEnvelope(Voice& voice, const Slot& slot, int frames) const;
+    static int framesToSkip(const Slot& slot, const SampleData& sample, float velocity);
     static PlaybackRegion playbackRegion(const Voice& voice, const Slot& slot, const SampleData& sample);
     void releaseVoice(Voice& voice);
     void setSustainPedal(int midiChannel, bool down);

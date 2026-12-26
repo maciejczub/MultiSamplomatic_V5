@@ -75,9 +75,15 @@ void showGroupMenu(juce::Component& target, juce::Rectangle<int> area, Sounds& s
 
     juce::PopupMenu menu;
     menu.setLookAndFeel(&target.getLookAndFeel());
-    menu.addSectionHeader(kind == Value::output ? "Stereo output" : kind == Value::choke ? "Choke group: cut each other off" : "Round robin group: take turns");
-    if (kind != Value::output) menu.addItem(offId, "Off", true, same && now == 0);
-    for (int i = 1; i <= 16; ++i) menu.addItem(offId + i, juce::String(i), true, same && now == i);
+    if (kind == Value::velocityCurve)
+    {
+        menu.addSectionHeader("How velocity is felt");
+        const char* const curves[] { "Linear", "Soft: a light touch is enough", "Hard: loud only when played hard" };
+        for (int i = 0; i < 3; ++i) menu.addItem(offId + i, curves[i], true, same && now == i);
+    }
+    else menu.addSectionHeader(kind == Value::output ? "Stereo output" : kind == Value::choke ? "Choke group: cut each other off" : "Round robin group: take turns");
+    if (kind == Value::choke || kind == Value::robin) menu.addItem(offId, "Off", true, same && now == 0);
+    for (int i = 1; i <= (kind == Value::velocityCurve ? 0 : 16); ++i) menu.addItem(offId + i, juce::String(i), true, same && now == i);
     const int group = kind == Value::robin && same ? now : 0;
     if (group > 0)
     {

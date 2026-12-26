@@ -18,6 +18,7 @@
 - The Live page shows the pitch wheel as a bar, with its effect on the sound played last in semitones.
 - New sounds start with a pitch bend range of 1 semitone instead of 24. Saved projects and kits keep their ranges.
 - An envelope for the cutoff of the filter, with its amount in octaves and an influence of velocity.
+- Soft notes can begin later in the sample, for a softer attack, and each sound has a velocity curve: Linear, Soft or Hard.
 - Sustain pedal (CC64): released notes are held until the pedal is up. If CC64 is assigned to a filter, it keeps controlling the filter instead.
 
 ## V5.1.0

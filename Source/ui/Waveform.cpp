@@ -28,6 +28,8 @@ void Waveform::update()
     now.end = sounds.get(slot, Value::end);
     now.loopStart = sounds.get(slot, Value::loopStart);
     now.loopEnd = sounds.get(slot, Value::loopEnd);
+    if (const double skip = sounds.get(slot, Value::softSkip) * (now.end - now.start); skip > 0.0) now.softStart = processor.getSlot(slot).reverse.load() ? now.end - skip : now.start + skip;
+    else now.softStart = -1.0;
     const auto mode = sounds.playMode(slot);
     now.looping = mode == PlayMode::loop || mode == PlayMode::loopThenTail;
     now.untilRelease = mode == PlayMode::loopThenTail;
@@ -256,6 +258,11 @@ void Waveform::paint(juce::Graphics& g)
             g.setColour(juce::Colour(0xff201703)); g.setFont(font(11.0f, true));
             g.drawText(text, visibleBar, juce::Justification::centred, false);
         }
+    }
+    if (look.softStart >= 0.0) // where the softest notes begin
+    {
+        g.setColour(colours::text.withAlpha(0.6f));
+        for (float y = 3.0f; y < height; y += 6.0f) g.fillRect(xOf(look.softStart), y, 1.0f, 3.0f);
     }
     for (const auto& l : playLines)
     {

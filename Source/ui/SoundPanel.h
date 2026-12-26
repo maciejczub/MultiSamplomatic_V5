@@ -75,11 +75,11 @@ private:
     FlatButton loop { "Loop", FlatButton::Style::segment }, loopTail { "Loop, then tail", FlatButton::Style::segment };
     std::array<FlatButton*, 4> modes { &held, &oneShot, &loop, &loopTail }; // in the order of PlayMode
 
-    SoundValue lowKey, highKey, root, lowVelocity, highVelocity;
+    SoundValue lowKey, highKey, root, lowVelocity, highVelocity, velocityCurve;
     SoundValue level, pan, pitch, velocity;
     Waveform waveform;
     FlatButton reverse { "Reverse" }, keepLength { "Keep length" }, snap { "Snap to zero" }, enlarge { "Enlarge the waveform", FlatButton::Style::plain, FlatButton::Icon::enlarge };
-    SoundValue start, end, loopStart, loopEnd, crossfade;
+    SoundValue start, end, loopStart, loopEnd, crossfade, softSkip;
     EnvelopeGraph envelope, cutoffEnvelope;
     SoundValue attack, decay, sustain, release;
     FlatButton levelTab { "Level envelope", FlatButton::Style::segment }, cutoffTab { "Cutoff envelope", FlatButton::Style::segment };
